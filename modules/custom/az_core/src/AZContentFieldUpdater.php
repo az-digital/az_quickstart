@@ -436,7 +436,8 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
    *   of the parent's translation.
    *
    * @return \Drupal\paragraphs\ParagraphInterface[]
-   *   The paragraph revisions, keyed by the langcode to update in each one.
+   *   The paragraph revisions, keyed by the langcode to update in each one, in
+   *   the order to save them.
    */
   protected function loadUsedRevisions(ParagraphInterface $paragraph, array $revision_ids): array {
     $current_id = (int) $paragraph->getRevisionId();
@@ -449,7 +450,15 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
     $storage = $this->entityTypeManager->getStorage('paragraph');
     assert($storage instanceof RevisionableStorageInterface);
     $revisions = [];
-    foreach (array_unique([$fallback_id, ...array_values($revision_ids)]) as $revision_id) {
+    // Put the fallback revision last. The caller saves the revisions in this
+    // order, and the last save becomes the paragraph's current revision.
+    // Without this, the paragraph's current revision can lose a language. For
+    // example, a Spanish page that was added after the English page uses a
+    // paragraph revision with both languages, and the English page still uses
+    // a revision with English only. The revision with both languages is the
+    // current one, so it is saved last.
+    $other_ids = array_diff($revision_ids, [$fallback_id]);
+    foreach (array_unique([...array_values($other_ids), $fallback_id]) as $revision_id) {
       $revision = ($revision_id === $current_id) ? $paragraph : $storage->loadRevision($revision_id);
       if (!$revision instanceof ParagraphInterface) {
         $this->loggerFactory->get('az_core')->warning("Could not load revision @vid of paragraph @id", [
