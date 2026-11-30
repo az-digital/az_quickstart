@@ -89,7 +89,7 @@ function az_news_node_presave(EntityInterface $entity) {
 function az_news_preprocess_node(&$variables) {
   $node = $variables['node'];
   if ($node->getType() === 'az_news') {
-    if ($variables['view_mode'] === 'az_card_alternate') {
+    if ($variables['elements']['#view_mode'] === 'az_card_alternate') {
       // Add card and custom news CSS.
       $variables['#attached']['library'][] = 'az_card/az_card_title_hover';
       $variables['#attached']['library'][] = 'az_news/az_news_card';
