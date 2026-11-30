@@ -110,14 +110,18 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
         continue;
       }
 
+      // The revision of the entity to update in each language, keyed by
+      // langcode.
+      $revisions = array_fill_keys(array_keys($entity->getTranslationLanguages()), $entity);
+
       // For a paragraph, update the copy that its parent's current revision
       // shows, and skip a paragraph that the parent doesn't show. Without
       // this, a draft's edits can go live: a revert to a draft revision makes
       // the draft's copy of the paragraph its current revision, and the code
       // below points the parent's current revision at the copy it saves.
       if ($options['create_revisions'] && $entity instanceof ParagraphInterface) {
-        $revision_id = $this->getUsedRevisionId($entity);
-        if ($revision_id === NULL) {
+        $revision_ids = $this->getUsedRevisionIds($entity);
+        if (!$revision_ids) {
           $logger->notice("Skipped paragraph @id, because the current revision of its parent doesn't use it", [
             '@id' => $id,
           ]);
@@ -125,25 +129,18 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
           $sandbox['progress']++;
           continue;
         }
-        if ($revision_id !== (int) $entity->getRevisionId()) {
-          assert($storage instanceof RevisionableStorageInterface);
-          /** @var \Drupal\Core\Entity\ContentEntityInterface|null $entity */
-          $entity = $storage->loadRevision($revision_id);
-          if (!$entity) {
-            $logger->warning("Could not load revision @vid of paragraph @id", [
-              '@vid' => $revision_id,
-              '@id' => $id,
-            ]);
-            $sandbox['skipped']++;
-            $sandbox['progress']++;
-            continue;
-          }
+        $revisions = $this->loadUsedRevisions($entity, $revision_ids);
+        if (!$revisions) {
+          $sandbox['skipped']++;
+          $sandbox['progress']++;
+          continue;
         }
       }
 
       // Check all languages that exist for entity.
-      foreach ($entity->getTranslationLanguages() as $langcode => $language) {
+      foreach ($revisions as $langcode => $entity) {
         $entity = $entity->getTranslation($langcode);
+        $language = $entity->language();
 
         $needs_update = FALSE;
 
@@ -389,39 +386,85 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
   }
 
   /**
-   * Returns the paragraph revision that its parent's current revision uses.
+   * Returns the paragraph revision IDs that the parent's current revision uses.
    *
    * For example, a published page with a newer draft shows its own copy of
    * each paragraph. The paragraph's current revision can be the draft's copy.
    *
+   * The languages of the parent use the same paragraph revision, unless the
+   * parent's paragraph field is translatable. Then each language of the parent
+   * can use a different one.
+   *
    * @param \Drupal\paragraphs\ParagraphInterface $paragraph
    *   The current revision of the paragraph.
    *
-   * @return int|null
-   *   The paragraph revision ID, or NULL if the paragraph has no parent or the
-   *   parent's current revision doesn't use it.
+   * @return int[]
+   *   The paragraph revision IDs, keyed by the langcode of the parent's
+   *   translation. Empty if the paragraph has no parent or the parent's
+   *   current revision doesn't use it.
    */
-  protected function getUsedRevisionId(ParagraphInterface $paragraph): ?int {
+  protected function getUsedRevisionIds(ParagraphInterface $paragraph): array {
     $parent = $paragraph->getParentEntity();
     $parent_field = $paragraph->get('parent_field_name')->value;
     if (!$parent instanceof ContentEntityInterface || !$parent_field || !$parent->hasField($parent_field)) {
-      return NULL;
+      return [];
     }
     $revision_ids = [];
     foreach (array_keys($parent->getTranslationLanguages()) as $langcode) {
       /** @var \Drupal\entity_reference_revisions\Plugin\Field\FieldType\EntityReferenceRevisionsItem $item */
       foreach ($parent->getTranslation($langcode)->get($parent_field) as $item) {
         if ($item->target_id == $paragraph->id()) {
-          $revision_ids[] = (int) $item->get('target_revision_id')->getValue();
+          $revision_ids[$langcode] = (int) $item->get('target_revision_id')->getValue();
+          break;
         }
       }
     }
-    // If the parent uses the paragraph's current revision, as it does for most
-    // paragraphs, keep it. Then nothing changes for those paragraphs.
-    if (in_array((int) $paragraph->getRevisionId(), $revision_ids, TRUE)) {
-      return (int) $paragraph->getRevisionId();
+    return $revision_ids;
+  }
+
+  /**
+   * Loads the paragraph revision to update for each language.
+   *
+   * A language of the paragraph is updated in the revision that the same
+   * language of the parent uses. Languages that use the same revision get the
+   * same object, so that each save keeps the changes of the save before it.
+   *
+   * @param \Drupal\paragraphs\ParagraphInterface $paragraph
+   *   The current revision of the paragraph.
+   * @param int[] $revision_ids
+   *   The paragraph revision IDs that the parent uses, keyed by the langcode
+   *   of the parent's translation.
+   *
+   * @return \Drupal\paragraphs\ParagraphInterface[]
+   *   The paragraph revisions, keyed by the langcode to update in each one.
+   */
+  protected function loadUsedRevisions(ParagraphInterface $paragraph, array $revision_ids): array {
+    $current_id = (int) $paragraph->getRevisionId();
+    // A language that the paragraph has but the parent doesn't is updated in
+    // the paragraph's current revision if the parent uses that revision, as
+    // it does for most paragraphs. Otherwise, it is updated in the first
+    // revision that the parent uses.
+    $fallback_id = in_array($current_id, $revision_ids, TRUE) ? $current_id : reset($revision_ids);
+
+    $storage = $this->entityTypeManager->getStorage('paragraph');
+    assert($storage instanceof RevisionableStorageInterface);
+    $revisions = [];
+    foreach (array_unique([$fallback_id, ...array_values($revision_ids)]) as $revision_id) {
+      $revision = ($revision_id === $current_id) ? $paragraph : $storage->loadRevision($revision_id);
+      if (!$revision instanceof ParagraphInterface) {
+        $this->loggerFactory->get('az_core')->warning("Could not load revision @vid of paragraph @id", [
+          '@vid' => $revision_id,
+          '@id' => $paragraph->id(),
+        ]);
+        continue;
+      }
+      foreach (array_keys($revision->getTranslationLanguages()) as $langcode) {
+        if (($revision_ids[$langcode] ?? $fallback_id) === $revision_id) {
+          $revisions[$langcode] = $revision;
+        }
+      }
     }
-    return $revision_ids[0] ?? NULL;
+    return $revisions;
   }
 
 }
