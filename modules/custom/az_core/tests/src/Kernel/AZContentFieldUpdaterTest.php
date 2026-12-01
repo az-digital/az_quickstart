@@ -151,7 +151,7 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
     $draft->set('moderation_state', 'draft');
     $draft->setNewRevision(TRUE);
     $draft->save();
-    $paragraph_id = $draft->get('field_main_content')->get(1)->target_id;
+    $paragraph_id = $draft->get('field_main_content')->get(1)->get('target_id')->getValue();
 
     $sandbox = $this->runUpdate([$paragraph_id]);
 
