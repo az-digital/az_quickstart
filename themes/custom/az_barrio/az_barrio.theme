@@ -693,6 +693,7 @@ function az_barrio_preprocess_input__search(array &$variables) {
     $variables['attributes']['placeholder'] = 'Search';
     $variables['attributes']['aria-label'] = 'Search';
     $variables['attributes']['autocomplete'] = 'off';
+    unset($variables['attributes']['title']);
   }
 }
 
