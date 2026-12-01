@@ -77,6 +77,18 @@ ul.filter-tips,
   color: var(--messages-fg-color);
 }
 
+.messages.messages--info {
+  color: #0c234b !important;
+
+  .messages__title {
+    color: unset;
+  }
+
+  .messages__content a {
+    color: rgba(var(--bs-link-color-rgb),var(--bs-link-opacity,1)) !important;
+  }
+}
+
 /* Restore Claro select width in admin pages. */
 .form-item .form-select {
   width: unset !important;
