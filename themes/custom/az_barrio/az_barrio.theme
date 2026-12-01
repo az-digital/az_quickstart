@@ -672,7 +672,6 @@ function az_barrio_preprocess_block(&$variables) {
   // @link https://github.com/az-digital/az_quickstart/issues/2251
   if ($variables['base_plugin_id'] === 'search_form_block' && $variables['elements']['#id'] === 'az_barrio_search') {
     $variables['attributes']['class'][] = 'az-search-block';
-    $variables['attributes']['class'][] = 'az-search-block-blue';
   }
 
   // Pass theme setting to hide sidebar menu for mobile.
