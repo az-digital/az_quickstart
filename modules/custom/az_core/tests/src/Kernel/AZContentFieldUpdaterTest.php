@@ -2,6 +2,7 @@
 
 namespace Drupal\Tests\az_core\Kernel;
 
+use ColinODell\PsrTestLogger\TestLogger;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\KernelTests\KernelTestBase;
@@ -324,6 +325,100 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
     $paragraph = Paragraph::load($paragraph_id);
     $this->assertSame('<p>New EN</p>', $paragraph->get('field_text')->value);
     $this->assertSame('<p>New ES</p>', $paragraph->getTranslation('es')->get('field_text')->value);
+  }
+
+  /**
+   * Tests that the paragraph's current revision keeps its languages.
+   *
+   * After the revert of a Spanish edit, neither language of the page uses the
+   * paragraph's current revision. The English page uses a revision with
+   * English only, and the Spanish page uses a revision with both languages.
+   * The revision with both languages is saved last, so it becomes the
+   * paragraph's current revision.
+   */
+  public function testUnusedCurrentRevisionKeepsLanguages(): void {
+    $this->addSpanish(TRUE);
+    $node = $this->createTranslatedPage();
+    $paragraph_id = $node->get('field_main_content')->target_id;
+    $this->editParagraph($node, 'es', '<p>Old ES, edited</p>');
+    $revision_id = $this->reload($node)->getRevisionId();
+    $this->editParagraph($node, 'es', '<p>Old ES, unwanted</p>');
+
+    // Revert the Spanish edit, as the Revisions tab does.
+    $storage = $this->container->get('entity_type.manager')->getStorage('node');
+    $storage->createRevision($this->loadRevision($revision_id)->getTranslation('es'))->save();
+    $node = $this->reload($node);
+    $used_revision_ids = [
+      $node->get('field_main_content')->target_revision_id,
+      $node->getTranslation('es')->get('field_main_content')->target_revision_id,
+    ];
+    $paragraph = Paragraph::load($paragraph_id);
+    $this->assertNotContains($paragraph->getRevisionId(), $used_revision_ids);
+    $this->assertSame(['en', 'es'], array_keys($paragraph->getTranslationLanguages()));
+
+    $sandbox = $this->runUpdate([$paragraph_id]);
+
+    $this->assertSame(2, $sandbox['updated_count']);
+    $this->assertSame('<p>New EN</p>', $this->getShownText($node, 'en'));
+    $this->assertSame('<p>New ES, edited</p>', $this->getShownText($node, 'es'));
+    $this->container->get('entity_type.manager')->getStorage('paragraph')->resetCache();
+    $this->assertSame(['en', 'es'], array_keys(Paragraph::load($paragraph_id)->getTranslationLanguages()));
+  }
+
+  /**
+   * Tests a page with a language that its paragraph doesn't have.
+   *
+   * The page is in English and Spanish, and the paragraph is in English only.
+   * If the paragraph field is translatable, the Spanish page keeps its own
+   * pointer to a paragraph revision, so it still shows the old text after the
+   * English text is updated. A notice is logged for that, and only if the
+   * paragraph is updated. If the paragraph field isn't translatable, both
+   * pages use the new revision, and there is nothing to log.
+   *
+   * @param bool $translatable_paragraph_field
+   *   Whether the paragraph field of pages is translatable.
+   * @param string $text
+   *   The English text of the paragraph, before the update.
+   * @param string $expected_text
+   *   The text that the Spanish page shows after the update.
+   * @param int $expected_notices
+   *   The number of notices about a language that wasn't updated.
+   */
+  #[DataProvider('providerParentLanguageThatParagraphLacks')]
+  public function testParentLanguageThatParagraphLacks(bool $translatable_paragraph_field, string $text, string $expected_text, int $expected_notices): void {
+    $this->addSpanish($translatable_paragraph_field);
+    $logger = new TestLogger();
+    $this->container->get('logger.factory')->addLogger($logger);
+    $node = $this->reload($this->createPage($text));
+    $translation = $node->addTranslation('es', [
+      'title' => 'Pagina',
+      'field_main_content' => $node->get('field_main_content')->getValue(),
+    ]);
+    $translation->setNewRevision(TRUE);
+    $translation->save();
+
+    $this->runUpdate([$node->get('field_main_content')->target_id]);
+
+    $spanish_page = $this->reload($node)->getTranslation('es');
+    $this->assertSame($expected_text, $this->loadParagraphRevision($spanish_page->get('field_main_content')->target_revision_id)->get('field_text')->value);
+    $notices = array_filter($logger->records, fn (array $record): bool => str_starts_with((string) $record['message'], 'Did not update paragraph'));
+    $this->assertCount($expected_notices, $notices);
+  }
+
+  /**
+   * Provides the cases for testParentLanguageThatParagraphLacks().
+   *
+   * @return array
+   *   For each case: whether the paragraph field is translatable, the English
+   *   text before the update, the text that the Spanish page shows after it,
+   *   and the number of notices.
+   */
+  public static function providerParentLanguageThatParagraphLacks(): array {
+    return [
+      'translatable, text updated' => [TRUE, '<p>Old EN</p>', '<p>Old EN</p>', 1],
+      'translatable, nothing to update' => [TRUE, '<p>Other EN</p>', '<p>Other EN</p>', 0],
+      'not translatable, text updated' => [FALSE, '<p>Old EN</p>', '<p>New EN</p>', 0],
+    ];
   }
 
   /**

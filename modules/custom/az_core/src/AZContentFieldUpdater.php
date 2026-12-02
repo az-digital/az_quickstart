@@ -113,6 +113,10 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
       // The revision of the entity to update in each language, keyed by
       // langcode.
       $revisions = array_fill_keys(array_keys($entity->getTranslationLanguages()), $entity);
+      // For a paragraph, the languages of its parent that keep the old value
+      // when the paragraph is updated: the paragraph revision ID that each
+      // one uses, keyed by langcode.
+      $skipped_languages = [];
 
       // For a paragraph, update the copy that its parent's current revision
       // shows, and skip a paragraph that the parent doesn't show. Without
@@ -129,7 +133,7 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
           $sandbox['progress']++;
           continue;
         }
-        $revisions = $this->loadUsedRevisions($entity, $revision_ids);
+        $revisions = $this->loadUsedRevisions($entity, $revision_ids, $skipped_languages);
         if (!$revisions) {
           $logger->notice("Skipped paragraph @id, because no revision that its parent uses could be loaded", [
             '@id' => $id,
@@ -139,6 +143,8 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
           continue;
         }
       }
+
+      $updated_before = $sandbox['updated_count'];
 
       // Check all languages that exist for entity.
       foreach ($revisions as $langcode => $entity) {
@@ -358,6 +364,20 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
 
       }
 
+      // If the paragraph was updated, log each language of its parent that
+      // keeps the old value. For example, the Spanish page uses a paragraph
+      // revision that is in English only. The English text is updated in a
+      // new revision, and only the English page is pointed at it.
+      if ($sandbox['updated_count'] > $updated_before) {
+        foreach ($skipped_languages as $langcode => $revision_id) {
+          $logger->notice("Did not update paragraph @id for the @langcode language of its parent, because revision @vid, which that language uses, has no @langcode translation", [
+            '@id' => $id,
+            '@langcode' => $langcode,
+            '@vid' => $revision_id,
+          ]);
+        }
+      }
+
       $sandbox['progress']++;
     }
 
@@ -437,65 +457,80 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
    * @param int[] $revision_ids
    *   The paragraph revision IDs that the parent uses, keyed by the langcode
    *   of the parent's translation.
+   * @param int[] $skipped_languages
+   *   Gets the languages of the parent that keep the old value when the
+   *   paragraph is updated: the paragraph revision ID that each one uses,
+   *   keyed by langcode.
    *
    * @return \Drupal\paragraphs\ParagraphInterface[]
    *   The paragraph revisions, keyed by the langcode to update in each one, in
    *   the order to save them.
    */
-  protected function loadUsedRevisions(ParagraphInterface $paragraph, array $revision_ids): array {
+  protected function loadUsedRevisions(ParagraphInterface $paragraph, array $revision_ids, array &$skipped_languages = []): array {
     $current_id = (int) $paragraph->getRevisionId();
-    // A language that the paragraph has but the parent doesn't is updated in
-    // the paragraph's current revision if the parent uses that revision, as
-    // it does for most paragraphs. Otherwise, it is updated in the first
-    // revision that the parent uses.
-    $fallback_id = in_array($current_id, $revision_ids, TRUE) ? $current_id : reset($revision_ids);
+    $storage = $this->entityTypeManager->getStorage('paragraph');
+    assert($storage instanceof RevisionableStorageInterface);
+    /** @var \Drupal\paragraphs\ParagraphInterface[] $used */
+    $used = [];
+    foreach (array_unique($revision_ids) as $revision_id) {
+      $revision = ($revision_id === $current_id) ? $paragraph : $storage->loadRevision($revision_id);
+      if (!$revision instanceof ParagraphInterface) {
+        $this->loggerFactory->get('az_core')->warning("Could not load revision @vid of paragraph @id", [
+          '@vid' => $revision_id,
+          '@id' => $paragraph->id(),
+        ]);
+        continue;
+      }
+      $used[$revision_id] = $revision;
+    }
+    if (!$used) {
+      return [];
+    }
+
+    // Pick the fallback revision. A language that the paragraph has but the
+    // parent doesn't is updated in it. It is the paragraph's current revision
+    // if the parent uses that revision, as it does for most paragraphs.
+    // Otherwise, it is the revision with the most languages.
+    $fallback_id = $current_id;
+    if (!isset($used[$current_id])) {
+      $fallback_id = array_key_first($used);
+      foreach ($used as $revision_id => $revision) {
+        if (count($revision->getTranslationLanguages()) > count($used[$fallback_id]->getTranslationLanguages())) {
+          $fallback_id = $revision_id;
+        }
+      }
+    }
+    // Put the fallback revision last. The caller saves the revisions in this
+    // order, and the last save becomes the paragraph's current revision.
+    // Without this, the paragraph's current revision can lose a language. For
+    // example, the English page uses a revision with English only, and the
+    // Spanish page, which was added later, uses a revision with both
+    // languages. If the revision with English only is saved last, code that
+    // loads the paragraph by its ID finds no Spanish.
+    $fallback = $used[$fallback_id];
+    unset($used[$fallback_id]);
+    $used[$fallback_id] = $fallback;
 
     // Whether each language of the parent has its own list of paragraph
     // revisions. If not, the languages share one list.
     $parent_field = $paragraph->getParentEntity()?->getFieldDefinition((string) $paragraph->get('parent_field_name')->value);
     $revision_per_language = (bool) $parent_field?->isTranslatable();
 
-    $logger = $this->loggerFactory->get('az_core');
-    $storage = $this->entityTypeManager->getStorage('paragraph');
-    assert($storage instanceof RevisionableStorageInterface);
     $revisions = [];
-    // Put the fallback revision last. The caller saves the revisions in this
-    // order, and the last save becomes the paragraph's current revision.
-    // Without this, the paragraph's current revision can lose a language. For
-    // example, a Spanish page that was added after the English page uses a
-    // paragraph revision with both languages, and the English page still uses
-    // a revision with English only. The revision with both languages is the
-    // current one, so it is saved last.
-    $other_ids = array_diff($revision_ids, [$fallback_id]);
-    foreach (array_unique([...array_values($other_ids), $fallback_id]) as $revision_id) {
-      $revision = ($revision_id === $current_id) ? $paragraph : $storage->loadRevision($revision_id);
-      if (!$revision instanceof ParagraphInterface) {
-        $logger->warning("Could not load revision @vid of paragraph @id", [
-          '@vid' => $revision_id,
-          '@id' => $paragraph->id(),
-        ]);
-        continue;
-      }
+    foreach ($used as $revision_id => $revision) {
       foreach (array_keys($revision->getTranslationLanguages()) as $langcode) {
         if (($revision_ids[$langcode] ?? $fallback_id) === $revision_id) {
           $revisions[$langcode] = $revision;
         }
       }
-      // If a language of the parent uses this revision, and the revision has
-      // no translation in that language, log it. That language of the parent
-      // keeps the old value. For example, the Spanish page uses a paragraph
-      // revision that is in English only. The English text is updated in a
-      // new revision, and only the English page is pointed at it. If the
-      // languages share one list, the Spanish page is pointed at the new
-      // revision too, so there is nothing to log.
+      // A language of the parent keeps the old value if it uses this
+      // revision, and the revision has no translation in that language. If
+      // the languages of the parent share one list of revisions, every
+      // language is pointed at the new revision, so none keeps the old value.
       if ($revision_per_language) {
         foreach (array_keys($revision_ids, $revision_id, TRUE) as $langcode) {
           if (!$revision->hasTranslation($langcode)) {
-            $logger->notice("Did not update paragraph @id for the @langcode language of its parent, because revision @vid, which that language uses, has no @langcode translation", [
-              '@id' => $paragraph->id(),
-              '@langcode' => $langcode,
-              '@vid' => $revision_id,
-            ]);
+            $skipped_languages[$langcode] = $revision_ids[$langcode];
           }
         }
       }
