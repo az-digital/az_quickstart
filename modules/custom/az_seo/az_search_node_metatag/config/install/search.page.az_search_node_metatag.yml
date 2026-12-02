@@ -4,7 +4,7 @@ dependencies:
   module:
     - az_search_node_metatag
 id: az_search_node_metatag
-label: 'Quickstart Content with Metatags'
+label: 'Content'
 path: node
 weight: 0
 plugin: az_search_node_metatag

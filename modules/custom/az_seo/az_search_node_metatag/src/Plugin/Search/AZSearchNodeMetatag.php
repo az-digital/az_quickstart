@@ -14,7 +14,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  */
 #[Search(
   id: 'az_search_node_metatag',
-  title: new TranslatableMarkup('Quickstart Content with Metatags'),
+  title: new TranslatableMarkup('Content (Respect robots noindex)'),
 )]
 class AZSearchNodeMetatag extends SearchNode {
 
