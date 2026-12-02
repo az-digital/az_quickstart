@@ -15,7 +15,16 @@ services:
     urls:
       - /
       - /pages/text
-      - /pages/text-media
+      # Text on Media includes YouTube background video paragraphs. Remove
+      # the video players (the paragraphs' poster images are still
+      # captured) and allow extra time, since the third-party embeds can
+      # otherwise make screenshots time out or differ between runs.
+      - url: /pages/text-media
+        screenshot:
+          timeout: 60
+          removeSelectors:
+            - ".az-js-video-background"
+            - ".az-js-vimeo-video-background"
       - /pages/text-background
       - /pages/split-screen
       - /pages/card-decks
