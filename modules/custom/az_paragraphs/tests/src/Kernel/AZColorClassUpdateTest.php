@@ -13,6 +13,7 @@ use Drupal\paragraphs\Entity\Paragraph;
 use Drupal\paragraphs\Entity\ParagraphsType;
 use Drupal\paragraphs\ParagraphInterface;
 use Drupal\Tests\content_moderation\Traits\ContentModerationTestTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -301,24 +302,45 @@ class AZColorClassUpdateTest extends KernelTestBase {
   }
 
   /**
-   * Tests a paragraph whose parent has an entity type that no longer exists.
+   * Tests a paragraph whose parent type isn't an entity type that exists.
    *
    * For example, the module that provided the parent's entity type was
    * removed. The paragraph is updated in its current revision, with no PHP
    * warnings.
    */
-  public function testMissingParentEntityType(): void {
+  #[DataProvider('providerMissingParentEntityType')]
+  public function testMissingParentEntityType(string $parent_type): void {
     $splitscreen = $this->createParagraph('az_splitscreen', [
       'az_split_screen' => ['bg_color' => 'text-bg-leaf'],
     ], [
-      'parent_type' => 'custom_removed',
+      'parent_type' => $parent_type,
       'parent_id' => 1,
       'parent_field_name' => 'field_custom',
     ]);
 
+    // Write the parent type straight to the database. Saving a paragraph
+    // drops an empty parent type, so the entity API can't make that case.
+    foreach (['paragraphs_item_field_data', 'paragraphs_item_revision_field_data'] as $table) {
+      $this->container->get('database')->update($table)->fields(['parent_type' => $parent_type])->condition('id', $splitscreen->id())->execute();
+    }
+    $this->assertSame($parent_type, $this->reload($splitscreen)->get('parent_type')->value);
+
     $this->runUpdate();
 
     $this->assertSame('text-bg-saguaro', $this->reload($splitscreen)->getAllBehaviorSettings()['az_split_screen']['bg_color']);
+  }
+
+  /**
+   * Data provider for testMissingParentEntityType().
+   *
+   * @return array
+   *   The parent type of the paragraph, for each case.
+   */
+  public static function providerMissingParentEntityType(): array {
+    return [
+      'removed entity type' => ['custom_removed'],
+      'empty parent type' => [''],
+    ];
   }
 
   /**
