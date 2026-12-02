@@ -392,6 +392,13 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
    * {@inheritdoc}
    */
   public function getUsedRevisionId(ParagraphInterface $paragraph): ?int {
+    // If the entity type of the paragraph's parent no longer exists, return
+    // NULL. For example, the module that provided it was removed. Without
+    // this, Paragraph::getParentEntity() gives PHP warnings for the paragraph.
+    $parent_type = $paragraph->get('parent_type')->value;
+    if ($parent_type && !$this->entityTypeManager->hasDefinition($parent_type)) {
+      return NULL;
+    }
     $parent = $paragraph->getParentEntity();
     $parent_field = $paragraph->get('parent_field_name')->value;
     if (!$parent instanceof ContentEntityInterface || !$parent_field || !$parent->hasField($parent_field)) {

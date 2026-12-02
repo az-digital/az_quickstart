@@ -72,8 +72,9 @@ interface AZContentFieldUpdaterInterface {
    *   The current revision of the paragraph.
    *
    * @return int|null
-   *   The paragraph revision ID, or NULL if the paragraph has no parent or the
-   *   parent's current revision doesn't use it.
+   *   The paragraph revision ID, or NULL if the paragraph has no parent, the
+   *   entity type of the parent no longer exists, or the parent's current
+   *   revision doesn't use the paragraph.
    */
   public function getUsedRevisionId(ParagraphInterface $paragraph): ?int;
 

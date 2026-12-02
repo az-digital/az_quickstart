@@ -301,6 +301,27 @@ class AZColorClassUpdateTest extends KernelTestBase {
   }
 
   /**
+   * Tests a paragraph whose parent has an entity type that no longer exists.
+   *
+   * For example, the module that provided the parent's entity type was
+   * removed. The paragraph is updated in its current revision, with no PHP
+   * warnings.
+   */
+  public function testMissingParentEntityType(): void {
+    $splitscreen = $this->createParagraph('az_splitscreen', [
+      'az_split_screen' => ['bg_color' => 'text-bg-leaf'],
+    ], [
+      'parent_type' => 'custom_removed',
+      'parent_id' => 1,
+      'parent_field_name' => 'field_custom',
+    ]);
+
+    $this->runUpdate();
+
+    $this->assertSame('text-bg-saguaro', $this->reload($splitscreen)->getAllBehaviorSettings()['az_split_screen']['bg_color']);
+  }
+
+  /**
    * Tests that a missing behavior plugin does not stop the update.
    */
   public function testMissingBehaviorPlugin() {
