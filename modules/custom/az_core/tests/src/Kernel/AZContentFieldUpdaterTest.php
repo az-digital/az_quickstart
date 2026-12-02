@@ -129,6 +129,44 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
   }
 
   /**
+   * Tests that a paragraph that only a draft uses is skipped.
+   *
+   * The draft adds the paragraph, so the published page doesn't use it. The
+   * page gets no new revision, and the draft stays its latest revision.
+   * Without the skip, the published page gets a new revision that is newer
+   * than the draft, and the draft's copy of the paragraph still isn't updated.
+   */
+  public function testDraftOnlyParagraph(): void {
+    $workflow = $this->createEditorialWorkflow();
+    $this->addEntityTypeAndBundleToWorkflow($workflow, 'node', 'page');
+    $node = $this->createPage('<p>Old text</p>', ['moderation_state' => 'published']);
+
+    // Save a draft that adds a paragraph, on a clone, as the edit form does
+    // (EntityForm::buildEntity()).
+    $draft = clone $this->reload($node);
+    $draft->get('field_main_content')->appendItem(Paragraph::create([
+      'type' => 'text',
+      'field_text' => '<p>Old draft text</p>',
+    ]));
+    $draft->set('moderation_state', 'draft');
+    $draft->setNewRevision(TRUE);
+    $draft->save();
+    $paragraph_id = $draft->get('field_main_content')->get(1)->get('target_id')->getValue();
+
+    $sandbox = $this->runUpdate([$paragraph_id]);
+
+    $this->assertSame(0, $sandbox['updated_count']);
+    $this->assertSame(1, $sandbox['skipped']);
+    $this->assertSame(2, $this->countRevisions($node));
+    $published = $this->reload($node);
+    $this->assertSame('published', $published->get('moderation_state')->value);
+    $this->assertCount(1, $published->get('field_main_content'));
+    $storage = $this->container->get('entity_type.manager')->getStorage('node');
+    $this->assertEquals($draft->getRevisionId(), $storage->getLatestRevisionId($node->id()));
+    $this->assertSame('<p>Old draft text</p>', Paragraph::load($paragraph_id)->get('field_text')->value);
+  }
+
+  /**
    * Tests that a paragraph that a page no longer uses is skipped.
    */
   public function testUnusedParagraph(): void {
