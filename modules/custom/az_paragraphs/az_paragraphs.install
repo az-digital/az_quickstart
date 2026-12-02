@@ -506,9 +506,9 @@ function az_paragraphs_update_1130501() {
  * Arizona Bootstrap 5.3.0 renamed its brand colors (for example, Midnight is
  * now Tinta) and kept the old class names as deprecated aliases. This renames
  * the color classes saved in paragraph behavior settings and in card and
- * ranking fields. Each paragraph is updated in its current revision, and in
- * the revision that the current revision of its parent (the page) uses. For
- * most paragraphs, those are the same revision.
+ * ranking fields. Each paragraph is updated in the revision that the current
+ * revision of its parent (the page) uses. For most paragraphs, that is the
+ * paragraph's current revision.
  */
 function az_paragraphs_update_1130701(&$sandbox) {
   // Behavior settings that hold color classes, keyed by behavior plugin ID.
@@ -583,72 +583,63 @@ function az_paragraphs_update_1130701(&$sandbox) {
   $ids = array_slice($sandbox['ids'], $sandbox['progress'], 25);
   foreach ($paragraph_storage->loadMultiple($ids) as $paragraph) {
     /** @var \Drupal\paragraphs\ParagraphInterface $paragraph */
-    // The revisions of the paragraph to update: its current revision, and the
-    // revision that the current revision of its parent uses, when they
-    // differ. For example, after a revert to a draft revision, the
-    // paragraph's current revision is the draft's copy, and the published
-    // page still uses an older copy. Without the second revision, the
-    // published page keeps the old class names.
-    $revisions = [$paragraph];
+    // Update the revision that the current revision of the paragraph's parent
+    // uses. For most paragraphs, that is the paragraph's current revision.
+    // Without this, a published page can keep the old class names. For
+    // example, after a revert to a draft revision, the paragraph's current
+    // revision is the draft's copy, and the published page still uses an
+    // older copy. A paragraph that its parent's current revision doesn't use
+    // is updated in its own current revision.
     $used_revision_id = $field_updater->getUsedRevisionId($paragraph);
     if ($used_revision_id !== NULL && $used_revision_id !== (int) $paragraph->getRevisionId()) {
       $used_revision = $paragraph_storage->loadRevision($used_revision_id);
       if ($used_revision instanceof ParagraphInterface) {
-        $revisions[] = $used_revision;
+        $paragraph = $used_revision;
+      }
+    }
+    $needs_update = FALSE;
+
+    foreach (array_keys($paragraph->getTranslationLanguages()) as $langcode) {
+      $translation = $paragraph->getTranslation($langcode);
+
+      $behavior_settings = $translation->getAllBehaviorSettings();
+      $updated_settings = $behavior_settings;
+      foreach ($behavior_settings_keys as $plugin_id => $keys) {
+        foreach ($keys as $key) {
+          if (isset($updated_settings[$plugin_id][$key]) && is_string($updated_settings[$plugin_id][$key])) {
+            $updated_settings[$plugin_id][$key] = AZBootstrapColorNames::updateClasses($updated_settings[$plugin_id][$key]);
+          }
+        }
+      }
+      if ($updated_settings !== $behavior_settings) {
+        $translation->setAllBehaviorSettings($updated_settings);
+        $needs_update = TRUE;
+      }
+
+      foreach ($translation->getFieldDefinitions() as $field_name => $field_definition) {
+        $paths = $field_properties[$field_definition->getType()] ?? [];
+        if (empty($paths)) {
+          continue;
+        }
+        foreach ($translation->get($field_name) as $item) {
+          $value = $item->getValue();
+          $updated_value = $value;
+          foreach ($paths as $path) {
+            $classes = NestedArray::getValue($value, $path);
+            if (is_string($classes)) {
+              NestedArray::setValue($updated_value, $path, AZBootstrapColorNames::updateClasses($classes));
+            }
+          }
+          if ($updated_value !== $value) {
+            $item->setValue($updated_value);
+            $needs_update = TRUE;
+          }
+        }
       }
     }
 
-    $paragraph_updated = FALSE;
-    foreach ($revisions as $revision) {
-      $needs_update = FALSE;
-
-      foreach (array_keys($revision->getTranslationLanguages()) as $langcode) {
-        $translation = $revision->getTranslation($langcode);
-
-        $behavior_settings = $translation->getAllBehaviorSettings();
-        $updated_settings = $behavior_settings;
-        foreach ($behavior_settings_keys as $plugin_id => $keys) {
-          foreach ($keys as $key) {
-            if (isset($updated_settings[$plugin_id][$key]) && is_string($updated_settings[$plugin_id][$key])) {
-              $updated_settings[$plugin_id][$key] = AZBootstrapColorNames::updateClasses($updated_settings[$plugin_id][$key]);
-            }
-          }
-        }
-        if ($updated_settings !== $behavior_settings) {
-          $translation->setAllBehaviorSettings($updated_settings);
-          $needs_update = TRUE;
-        }
-
-        foreach ($translation->getFieldDefinitions() as $field_name => $field_definition) {
-          $paths = $field_properties[$field_definition->getType()] ?? [];
-          if (empty($paths)) {
-            continue;
-          }
-          foreach ($translation->get($field_name) as $item) {
-            $value = $item->getValue();
-            $updated_value = $value;
-            foreach ($paths as $path) {
-              $classes = NestedArray::getValue($value, $path);
-              if (is_string($classes)) {
-                NestedArray::setValue($updated_value, $path, AZBootstrapColorNames::updateClasses($classes));
-              }
-            }
-            if ($updated_value !== $value) {
-              $item->setValue($updated_value);
-              $needs_update = TRUE;
-            }
-          }
-        }
-      }
-
-      if ($needs_update) {
-        $revision->save();
-        $paragraph_updated = TRUE;
-      }
-    }
-
-    // Count the paragraph once, even if 2 of its revisions were updated.
-    if ($paragraph_updated) {
+    if ($needs_update) {
+      $paragraph->save();
       $sandbox['updated_count']++;
     }
   }

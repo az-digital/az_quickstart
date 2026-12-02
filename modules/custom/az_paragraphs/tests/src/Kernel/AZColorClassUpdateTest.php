@@ -228,7 +228,7 @@ class AZColorClassUpdateTest extends KernelTestBase {
    *
    * Reverting to a draft revision makes the draft's copy the paragraph's
    * current revision. The published page uses an older copy, and that copy
-   * gets the new class names too.
+   * gets the new class names. The draft's copy keeps the old ones.
    */
   public function testRevertedDraftParagraph(): void {
     NodeType::create(['type' => 'page', 'name' => 'Page'])->save();
@@ -286,7 +286,6 @@ class AZColorClassUpdateTest extends KernelTestBase {
     $sandbox = [];
     $result = az_paragraphs_update_1130701($sandbox);
 
-    // The paragraph is counted once, although 2 of its revisions are updated.
     $this->assertSame('Renamed Arizona Bootstrap color classes in 1 paragraphs.', (string) $result);
     // The published page still uses its own copy, and the paragraph's current
     // revision is still the draft's copy.
@@ -295,9 +294,10 @@ class AZColorClassUpdateTest extends KernelTestBase {
     $this->assertSame('published', $published->get('moderation_state')->value);
     $this->assertEquals($published_revision_id, $published->get('field_main_content')->target_revision_id);
     $this->assertEquals($draft_revision_id, $this->reload($paragraph)->getRevisionId());
-    // Both copies have the new class name.
+    // The published page's copy has the new class name, and the draft's copy
+    // keeps the old one.
     $this->assertSame('text-bg-tinta', $this->loadRevision($published_revision_id)->getAllBehaviorSettings()['az_text_background_paragraph_behavior']['text_background_color']);
-    $this->assertSame('text-bg-tinta', $this->loadRevision($draft_revision_id)->getAllBehaviorSettings()['az_text_background_paragraph_behavior']['text_background_color']);
+    $this->assertSame('text-bg-midnight', $this->loadRevision($draft_revision_id)->getAllBehaviorSettings()['az_text_background_paragraph_behavior']['text_background_color']);
   }
 
   /**
