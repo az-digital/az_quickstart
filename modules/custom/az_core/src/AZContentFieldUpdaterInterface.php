@@ -30,7 +30,8 @@ interface AZContentFieldUpdaterInterface {
    *     will also make them the default revision and update parent entity
    *     revisions for paragraphs. For a paragraph, it updates the revision
    *     that the parent's current revision uses, and skips a paragraph that
-   *     the parent's current revision doesn't use. Defaults to FALSE.
+   *     the parent's current revision doesn't use, such as one an editor
+   *     removed or one that only a draft uses. Defaults to FALSE.
    *   - prefix: (string|null) Optional prefix for revision log messages. Useful
    *     for including the update hook name.
    *   - suffix: (string|null) Optional suffix to append to both revision log
