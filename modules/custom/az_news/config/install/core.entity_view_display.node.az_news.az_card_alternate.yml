@@ -14,6 +14,7 @@ dependencies:
     - field.field.node.az_news.field_az_main_content
     - field.field.node.az_news.field_az_media_image
     - field.field.node.az_news.field_az_media_thumbnail_image
+    - field.field.node.az_news.field_az_metatag
     - field.field.node.az_news.field_az_news_tags
     - field.field.node.az_news.field_az_published
     - field.field.node.az_news.field_az_short_title
@@ -22,7 +23,9 @@ dependencies:
     - node.type.az_news
   module:
     - date_ap_style
+    - entity_reference_revisions
     - field_group
+    - file
     - smart_title
     - user
 third_party_settings:
@@ -48,24 +51,6 @@ third_party_settings:
         attributes: ''
         effect: none
         speed: fast
-    group_title_block:
-      children:
-        - field_az_byline
-      label: 'Title Block'
-      parent_name: group_title_column
-      region: hidden
-      weight: 11
-      format_type: html_element
-      format_settings:
-        classes: 'border-bottom align-text-top mb-4'
-        id: ''
-        element: div
-        show_label: false
-        label_element: h3
-        label_element_classes: ''
-        attributes: ''
-        effect: none
-        speed: fast
     group_text_muted:
       children:
         - field_az_published
@@ -79,26 +64,6 @@ third_party_settings:
         show_empty_fields: false
         id: ''
         label_as_html: false
-        element: div
-        show_label: false
-        label_element: h3
-        label_element_classes: ''
-        attributes: ''
-        effect: none
-        speed: fast
-    group_title_column:
-      children:
-        - field_az_attachments
-        - field_az_main_content
-        - group_title_block
-      label: 'Title Column'
-      parent_name: ''
-      region: hidden
-      weight: 2
-      format_type: html_element
-      format_settings:
-        classes: 'col-12 position-relative'
-        id: ''
         element: div
         show_label: false
         label_element: h3
@@ -142,23 +107,6 @@ third_party_settings:
         id: ''
         label_as_html: false
         element: h3
-        show_label: false
-        label_element: h3
-        label_element_classes: ''
-        attributes: ''
-        effect: none
-        speed: fast
-    group_body_row:
-      children: {  }
-      label: 'Body Row'
-      parent_name: ''
-      region: hidden
-      weight: 4
-      format_type: html_element
-      format_settings:
-        classes: 'row mb-5'
-        id: ''
-        element: div
         show_label: false
         label_element: h3
         label_element_classes: ''
@@ -273,6 +221,32 @@ targetEntityType: node
 bundle: az_news
 mode: az_card_alternate
 content:
+  field_az_attachments:
+    type: file_table
+    label: above
+    settings:
+      use_description_as_link_text: true
+    third_party_settings: {  }
+    weight: 14
+    region: content
+  field_az_byline:
+    type: string
+    label: above
+    settings:
+      link_to_entity: false
+      link_rel: canonical
+    third_party_settings: {  }
+    weight: 16
+    region: content
+  field_az_main_content:
+    type: entity_reference_revisions_entity_view
+    label: above
+    settings:
+      view_mode: default
+      link: ''
+    third_party_settings: {  }
+    weight: 15
+    region: content
   field_az_media_thumbnail_image:
     type: entity_reference_entity_view
     label: hidden
@@ -316,15 +290,12 @@ content:
     region: content
 hidden:
   az_news_read_more: true
-  field_az_attachments: true
   field_az_body: true
-  field_az_byline: true
   field_az_contacts: true
   field_az_enterprise_attributes: true
   field_az_expiration_date: true
   field_az_featured_image_as_thumb: true
   field_az_link: true
-  field_az_main_content: true
   field_az_media_image: true
   field_az_metatag: true
   field_az_short_title: true
