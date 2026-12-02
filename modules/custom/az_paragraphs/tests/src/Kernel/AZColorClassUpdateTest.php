@@ -6,9 +6,13 @@ use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\language\Entity\ConfigurableLanguage;
+use Drupal\node\Entity\Node;
+use Drupal\node\Entity\NodeType;
+use Drupal\node\NodeInterface;
 use Drupal\paragraphs\Entity\Paragraph;
 use Drupal\paragraphs\Entity\ParagraphsType;
 use Drupal\paragraphs\ParagraphInterface;
+use Drupal\Tests\content_moderation\Traits\ContentModerationTestTrait;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -21,13 +25,22 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[RunTestsInSeparateProcesses]
 class AZColorClassUpdateTest extends KernelTestBase {
 
+  use ContentModerationTestTrait;
+
   /**
    * {@inheritdoc}
    */
   protected static $modules = [
     'az_card',
+    'az_core',
     'az_paragraphs',
     'az_ranking',
+    'config_filter',
+    'config_normalizer',
+    'config_provider',
+    'config_sync',
+    'config_update',
+    'content_moderation',
     'entity_reference_revisions',
     'field',
     'file',
@@ -35,10 +48,12 @@ class AZColorClassUpdateTest extends KernelTestBase {
     'image',
     'language',
     'media',
+    'node',
     'paragraphs',
     'system',
     'text',
     'user',
+    'workflows',
   ];
 
   /**
@@ -48,8 +63,11 @@ class AZColorClassUpdateTest extends KernelTestBase {
     parent::setUp();
 
     $this->installEntitySchema('user');
+    $this->installEntitySchema('node');
     $this->installEntitySchema('paragraph');
-    $this->installConfig(['language']);
+    $this->installEntitySchema('content_moderation_state');
+    $this->installSchema('node', ['node_access']);
+    $this->installConfig(['content_moderation', 'language']);
     ConfigurableLanguage::createFromLangcode('es')->save();
 
     $this->createParagraphsType('az_text_background', ['az_text_background_paragraph_behavior']);
@@ -206,6 +224,83 @@ class AZColorClassUpdateTest extends KernelTestBase {
   }
 
   /**
+   * Tests a page whose draft came from reverting to a draft revision.
+   *
+   * Reverting to a draft revision makes the draft's copy the paragraph's
+   * current revision. The published page uses an older copy, and that copy
+   * gets the new class names too.
+   */
+  public function testRevertedDraftParagraph(): void {
+    NodeType::create(['type' => 'page', 'name' => 'Page'])->save();
+    FieldStorageConfig::create([
+      'field_name' => 'field_main_content',
+      'entity_type' => 'node',
+      'type' => 'entity_reference_revisions',
+      'cardinality' => -1,
+      'settings' => ['target_type' => 'paragraph'],
+    ])->save();
+    // The paragraph field isn't translatable, as on a Quickstart page. With a
+    // translatable field, the steps below leave the paragraph's current
+    // revision as the published page's copy.
+    FieldConfig::create([
+      'field_name' => 'field_main_content',
+      'entity_type' => 'node',
+      'bundle' => 'page',
+      'translatable' => FALSE,
+    ])->save();
+    $workflow = $this->createEditorialWorkflow();
+    $this->addEntityTypeAndBundleToWorkflow($workflow, 'node', 'page');
+
+    $paragraph = Paragraph::create(['type' => 'az_text_background']);
+    $paragraph->setAllBehaviorSettings([
+      'az_text_background_paragraph_behavior' => ['text_background_color' => 'text-bg-midnight'],
+    ]);
+    $node = Node::create([
+      'type' => 'page',
+      'title' => 'Page',
+      'moderation_state' => 'published',
+      'field_main_content' => [$paragraph],
+    ]);
+    $node->save();
+    $published_revision_id = $node->get('field_main_content')->target_revision_id;
+
+    // Save a draft on a clone, as the edit form does
+    // (EntityForm::buildEntity()).
+    $node_storage = $this->container->get('entity_type.manager')->getStorage('node');
+    $draft = clone $node_storage->load($node->id());
+    $draft_paragraph = $draft->get('field_main_content')->entity;
+    $this->assertInstanceOf(ParagraphInterface::class, $draft_paragraph);
+    $draft_paragraph->setNeedsSave(TRUE);
+    $draft->set('moderation_state', 'draft');
+    $draft->setNewRevision(TRUE);
+    $draft->save();
+
+    // Revert to the draft, as the Revisions tab does.
+    $reverted = $node_storage->createRevision($node_storage->loadRevision($draft->getRevisionId()));
+    $this->assertInstanceOf(NodeInterface::class, $reverted);
+    $reverted->save();
+    $draft_revision_id = $reverted->get('field_main_content')->target_revision_id;
+    $this->assertNotEquals($published_revision_id, $draft_revision_id);
+    $this->assertEquals($draft_revision_id, $this->reload($paragraph)->getRevisionId());
+
+    $sandbox = [];
+    $result = az_paragraphs_update_1130701($sandbox);
+
+    // The paragraph is counted once, although 2 of its revisions are updated.
+    $this->assertSame('Renamed Arizona Bootstrap color classes in 1 paragraphs.', (string) $result);
+    // The published page still uses its own copy, and the paragraph's current
+    // revision is still the draft's copy.
+    $node_storage->resetCache([$node->id()]);
+    $published = $node_storage->load($node->id());
+    $this->assertSame('published', $published->get('moderation_state')->value);
+    $this->assertEquals($published_revision_id, $published->get('field_main_content')->target_revision_id);
+    $this->assertEquals($draft_revision_id, $this->reload($paragraph)->getRevisionId());
+    // Both copies have the new class name.
+    $this->assertSame('text-bg-tinta', $this->loadRevision($published_revision_id)->getAllBehaviorSettings()['az_text_background_paragraph_behavior']['text_background_color']);
+    $this->assertSame('text-bg-tinta', $this->loadRevision($draft_revision_id)->getAllBehaviorSettings()['az_text_background_paragraph_behavior']['text_background_color']);
+  }
+
+  /**
    * Tests that a missing behavior plugin does not stop the update.
    */
   public function testMissingBehaviorPlugin() {
@@ -356,6 +451,23 @@ class AZColorClassUpdateTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('paragraph');
     $storage->resetCache([$paragraph->id()]);
     return $storage->load($paragraph->id());
+  }
+
+  /**
+   * Loads a paragraph revision.
+   *
+   * @param int|string $revision_id
+   *   The revision ID.
+   *
+   * @return \Drupal\paragraphs\ParagraphInterface
+   *   The paragraph revision.
+   */
+  protected function loadRevision($revision_id): ParagraphInterface {
+    $storage = $this->container->get('entity_type.manager')->getStorage('paragraph');
+    $storage->resetCache();
+    $revision = $storage->loadRevision($revision_id);
+    $this->assertInstanceOf(ParagraphInterface::class, $revision);
+    return $revision;
   }
 
 }

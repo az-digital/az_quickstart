@@ -2,6 +2,8 @@
 
 namespace Drupal\az_core;
 
+use Drupal\paragraphs\ParagraphInterface;
+
 /**
  * Interface for content field updater service.
  */
@@ -59,5 +61,20 @@ interface AZContentFieldUpdaterInterface {
     array &$sandbox,
     array $options = [],
   ): ?string;
+
+  /**
+   * Returns the paragraph revision that its parent's current revision uses.
+   *
+   * For example, a published page with a newer draft shows its own copy of
+   * each paragraph. The paragraph's current revision can be the draft's copy.
+   *
+   * @param \Drupal\paragraphs\ParagraphInterface $paragraph
+   *   The current revision of the paragraph.
+   *
+   * @return int|null
+   *   The paragraph revision ID, or NULL if the paragraph has no parent or the
+   *   parent's current revision doesn't use it.
+   */
+  public function getUsedRevisionId(ParagraphInterface $paragraph): ?int;
 
 }
