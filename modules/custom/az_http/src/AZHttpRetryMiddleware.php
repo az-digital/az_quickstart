@@ -2,7 +2,6 @@
 
 namespace Drupal\az_http;
 
-use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Middleware;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -46,21 +45,26 @@ class AZHttpRetryMiddleware {
    *   The number of retries that have taken place.
    * @param \Psr\Http\Message\RequestInterface $request
    *   The request that was last made.
-   * @param \Psr\Http\Message\ResponseInterface $response
+   * @param \Psr\Http\Message\ResponseInterface|null $response
    *   The response, if one occurred.
-   * @param \GuzzleHttp\Exception\RequestException $exception
-   *   A potential exception that occurred during the request.
+   * @param \Throwable|null $exception
+   *   A potential exception that occurred during the request. Guzzle passes
+   *   the promise rejection reason here, which is not limited to
+   *   \GuzzleHttp\Exception\RequestException. For example, connection
+   *   failures produce a \GuzzleHttp\Exception\ConnectException, which
+   *   extends \GuzzleHttp\Exception\TransferException instead.
    *
    * @return bool
    *   Whether to retry the request or not.
    */
-  public function decideRetry($retries, RequestInterface $request, ?ResponseInterface $response = NULL, ?RequestException $exception = NULL) {
+  public function decideRetry($retries, RequestInterface $request, ?ResponseInterface $response = NULL, ?\Throwable $exception = NULL) {
     // Abort if we are beyond our limit.
     if ($retries >= $this->requests) {
       return FALSE;
     }
 
-    // Retry if an exception occurred.
+    // Retry if an exception occurred. This deliberately includes connection
+    // failures (ConnectException), which are frequently transient.
     if (!empty($exception)) {
       return TRUE;
     }
