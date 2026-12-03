@@ -109,7 +109,7 @@ third_party_settings:
       weight: 7
       format_type: html_element
       format_settings:
-        classes: 'card-text fw-normal small mb-0'
+        classes: 'card-text fw-normal small mb-0 text-blue'
         id: ''
         element: div
         show_label: false
