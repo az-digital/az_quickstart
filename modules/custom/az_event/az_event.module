@@ -290,7 +290,7 @@ function az_event_node_view(array &$build, EntityInterface $entity, EntityViewDi
             '#markup' => "<p class='mb-3'>{$recurrence_text}{$modified_text_markup}</p>",
           ];
         }
-        if (isset($next_occurrence) && isset($add_to_calendar_button)) {
+        if (isset($add_to_calendar_button)) {
           $build['field_az_event_date'][$item_index++] = $add_to_calendar_button;
         }
         $build['field_az_event_date'][$item_index++] = [
