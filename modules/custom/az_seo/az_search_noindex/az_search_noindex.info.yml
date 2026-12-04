@@ -8,3 +8,4 @@ lifecycle_link: 'https://github.com/az-digital/az_quickstart/blob/main/RELEASES.
 dependencies:
   - 'metatag:metatag'
   - 'search:search_node'
+  - 'search_exclude:search_exclude'
