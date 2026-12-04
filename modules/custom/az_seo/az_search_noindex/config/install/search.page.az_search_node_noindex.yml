@@ -2,11 +2,11 @@ langcode: en
 status: true
 dependencies:
   module:
-    - az_search_node_metatag
-id: az_search_node_metatag
+    - az_search_noindex
+id: az_search_node_noindex
 label: 'Content'
 path: node
 weight: 0
-plugin: az_search_node_metatag
+plugin: az_search_node_noindex
 configuration:
   rankings: {  }

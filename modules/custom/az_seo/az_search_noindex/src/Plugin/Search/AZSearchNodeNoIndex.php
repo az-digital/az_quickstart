@@ -1,6 +1,6 @@
 <?php
 
-namespace Drupal\az_search_node_metatag\Plugin\Search;
+namespace Drupal\az_search_noindex\Plugin\Search;
 
 use Drupal\search_node\Plugin\Search\SearchNode;
 use Drupal\metatag\MetatagManager;
@@ -13,10 +13,10 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * Handles searching for node entities while respecting metatags.
  */
 #[Search(
-  id: 'az_search_node_metatag',
-  title: new TranslatableMarkup('Content (Respect robots noindex)'),
+  id: 'az_search_node_noindex',
+  title: new TranslatableMarkup('Content (Respects robots noindex)'),
 )]
-class AZSearchNodeMetatag extends SearchNode {
+class AZSearchNodeNoIndex extends SearchNode {
 
   /**
    * The MetatagManager. MetatagManagerInterface does not have APIs we need.
