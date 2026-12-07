@@ -63,7 +63,6 @@ function az_webform_install($is_syncing) {
   }
 
   $config_factory = \Drupal::configFactory();
-  $changes = [];
 
   // Merge each override file onto its existing config object.
   foreach (_az_webform_get_overrides() as $config_name => $data) {
@@ -72,20 +71,10 @@ function az_webform_install($is_syncing) {
       continue;
     }
 
-    // Record the original values of top-level scalars the override replaces,
-    // so uninstall can restore them.
-    foreach ($data as $key => $value) {
-      if ($key !== 'dependencies' && !is_array($value)) {
-        $changes[$config_name]['values'][$key] = $config->get($key);
-      }
-    }
-
     // Dependencies are recalculated from the merged config below.
     unset($data['dependencies']);
     $config->merge($data);
     $config->save();
     _az_webform_recalculate_dependencies($config_name);
   }
-
-  \Drupal::state()->set(AZ_WEBFORM_INSTALL_CHANGES_STATE_KEY, $changes);
 }
