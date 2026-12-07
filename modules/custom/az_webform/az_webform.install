@@ -8,11 +8,6 @@
 use Drupal\Component\Serialization\Yaml;
 
 /**
- * State key tracking changes made to config by the override files.
- */
-const AZ_WEBFORM_INSTALL_CHANGES_STATE_KEY = 'az_webform.install_changes';
-
-/**
  * Returns the parsed override files, keyed by config name.
  *
  * @return array
