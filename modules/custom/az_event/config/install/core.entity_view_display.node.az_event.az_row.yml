@@ -35,7 +35,7 @@ third_party_settings:
       weight: 0
       format_type: link
       format_settings:
-        classes: text-decoration-none
+        classes: text-decoration-none hover
         show_empty_fields: false
         id: ''
         target: custom_uri
@@ -182,7 +182,7 @@ third_party_settings:
       weight: 5
       format_type: html_element
       format_settings:
-        classes: 'h5 text-sonoran-red mt-3 mt-lg-0'
+        classes: 'h5 text-sonoran-red mt-3 mt-lg-0 hover-text-underline'
         id: ''
         element: h2
         show_label: false
