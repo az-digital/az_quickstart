@@ -57,7 +57,7 @@ third_party_settings:
       weight: 2
       format_type: html_element
       format_settings:
-        classes: 'text-body-secondary fw-normal'
+        classes: 'text-body-secondary fw-normal gitinit'
         show_empty_fields: false
         id: ''
         label_as_html: false
