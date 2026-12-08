@@ -1,0 +1,12 @@
+langcode: en
+status: false
+dependencies:
+  module:
+    - az_search_noindex
+id: az_search_node_noindex
+label: 'Content'
+path: node
+weight: 11
+plugin: az_search_node_noindex
+configuration:
+  rankings: {  }
