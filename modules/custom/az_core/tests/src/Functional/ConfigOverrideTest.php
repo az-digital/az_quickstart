@@ -72,12 +72,11 @@ class ConfigOverrideTest extends BrowserTestBase {
     $this->assertSame('', $config->get('smtp_client_hostname'));
     $this->assertSame('', $config->get('smtp_client_helo'));
     $this->assertFalse($config->get('smtp_allowhtml'));
-    $this->assertSame('', $config->get('smtp_test_address'));
     $this->assertSame('', $config->get('smtp_reroute_address'));
-    $this->assertFalse($config->get('smtp_debugging'));
     $this->assertSame('php_mail', $config->get('prev_mail_system'));
     $this->assertFalse($config->get('smtp_keepalive'));
     $this->assertSame(1, $config->get('smtp_debug_level'));
+    $this->assertSame(3, $config->get('log_level'));
   }
 
 }
