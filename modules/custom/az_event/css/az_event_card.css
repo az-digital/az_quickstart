@@ -25,12 +25,24 @@
   margin-bottom: 0;
 }
 
+/* AZ Card view */
+
+.node--view-mode-az-card,
+.node--view-mode-az-card .node__content {
+  height: 100%;
+  margin-top: 0;
+}
+
+.views-view-grid > :has(> .node--type-az-event.node--view-mode-az-card) {
+  margin-bottom: 2rem;
+}
+
+
+/* AZ Card Alternate view */
+
 .node--type-az-event.node--view-mode-az-card-alternate,
 .node--type-az-event.node--view-mode-az-card-alternate .node__content {
   height: 100%;
-}
-
-.node--type-az-event.node--view-mode-az-card-alternate .node__content {
   margin-top: 0;
 }
 
