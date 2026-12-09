@@ -125,7 +125,7 @@
         "drupal/views_bootstrap": "5.5.7",
         "drupal/views_bulk_operations": "4.4.9",
         "drupal/views_remote_data": "1.0.4",
-        "drupal/viewsreference": "2.0.0-beta15",
+        "drupal/viewsreference": "2.0.0-beta18",
         "drupal/webform": "6.3.1",
         "drupal/workbench_access": "2.0.5",
         "drupal/xmlsitemap": "2.0.0",
