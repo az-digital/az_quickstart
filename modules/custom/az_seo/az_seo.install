@@ -64,3 +64,31 @@ function az_seo_update_1021301() {
 function az_seo_update_1021302() {
   \Drupal::service('module_installer')->install(['schema_organization']);
 }
+
+/**
+ * Point the global canonical URL and og:url at the current page.
+ *
+ * Sites installed before this change point every page without its own
+ * canonical URL, such as /news, at the home page. Only the shipped value is
+ * replaced, so a site's own setting is kept.
+ */
+function az_seo_update_1130801() {
+  $config = \Drupal::configFactory()->getEditable('metatag.metatag_defaults.global');
+  if ($config->isNew()) {
+    return t('No global metatag defaults found; nothing to update.');
+  }
+  $updated = [];
+  foreach (['canonical_url', 'og_url'] as $tag) {
+    if ($config->get('tags.' . $tag) === '[site:url]') {
+      $config->set('tags.' . $tag, '[current-page:url]');
+      $updated[] = $tag;
+    }
+  }
+  if (!$updated) {
+    return t('The global canonical URL and og:url do not hold the shipped [site:url]; left as they are.');
+  }
+  $config->save();
+  return t('Set @tags to [current-page:url] in the global metatag defaults.', [
+    '@tags' => implode(', ', $updated),
+  ]);
+}
