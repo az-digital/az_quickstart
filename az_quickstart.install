@@ -66,6 +66,16 @@ function az_quickstart_install() {
 function az_quickstart_requirements($phase) {
   $requirements = [];
   if ($phase === 'runtime') {
+    // Quickstart 2 LTS end of life notice.
+    $requirements['azqs_end_of_life'] = [
+      'title' => t('End of Life Warning'),
+      'value' => t('Quickstart 2 LTS reached end of life on December 10th, 2026 and is no longer supported by Arizona Digital. For assistance in updating to Quickstart 3, reach out on the <a href=":support_url">Support</a> channel on <a href=":teams_url">Teams</a>.', [
+        ':support_url' => 'https://teams.microsoft.com/l/channel/19%3A501368fc34864da0a27e06db7f9a3c08%40thread.tacv2/Support?groupId=56dd8bd6-c065-4f07-bef0-9293bb01f97f&tenantId=5ee35505-eb8e-4929-937d-645df5013288',
+        ':teams_url' => 'https://teams.microsoft.com/l/team/19%3A-MwdU6fBIuJVWL2G4F0NmFMqxrJ8kms2-qW5y3qCPe41%40thread.tacv2/conversations?groupId=56dd8bd6-c065-4f07-bef0-9293bb01f97f&tenantId=5ee35505-eb8e-4929-937d-645df5013288',
+      ]),
+      'severity' => REQUIREMENT_ERROR,
+    ];
+
     // Reset the extension lists.
     /** @var \Drupal\Core\Extension\ModuleExtensionList $module_extension_list */
     $module_extension_list = \Drupal::service('extension.list.module');
