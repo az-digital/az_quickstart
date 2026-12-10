@@ -5,6 +5,9 @@
  * Contains az_seo.module.
  */
 
+use Drupal\Core\Url;
+use Drupal\node\NodeInterface;
+
 /**
  * Implements hook_xmlsitemap_link_alter().
  *
@@ -21,4 +24,133 @@ function az_seo_xmlsitemap_link_alter(array &$link) {
       $link['status_override'] = 1;
     }
   }
+}
+
+/**
+ * Implements hook_page_attachments().
+ *
+ * The canonical URL and og:url depend on the pager position, so every page
+ * varies by the "page" query argument. Metatag only copies html_head items
+ * from its own attachments, so the cache context has to be added here.
+ */
+function az_seo_page_attachments(array &$attachments) {
+  $attachments['#cache']['contexts'][] = 'url.query_args:page';
+}
+
+/**
+ * Implements hook_metatags_attachments_alter().
+ *
+ * Keeps og:url in step with the canonical URL, and keeps the pager position
+ * in both on paged listings.
+ *
+ * The global defaults use [current-page:url], which drops the query string,
+ * so /news?page=2 would point its canonical at /news. Google asks for each
+ * page in a paginated series to carry its own canonical URL instead.
+ *
+ * @see https://developers.google.com/search/docs/specialty/ecommerce/pagination-and-incremental-page-loading
+ */
+function az_seo_metatags_attachments_alter(array &$metatag_attachments) {
+  if (empty($metatag_attachments['#attached']['html_head'])) {
+    return;
+  }
+
+  $current = Url::fromRoute('<current>', [], ['absolute' => TRUE])->toString();
+  $page = _az_seo_listing_page_number();
+  $paged = NULL;
+  if ($page) {
+    $paged = Url::fromRoute('<current>', [], [
+      'absolute' => TRUE,
+      'query' => ['page' => $page],
+    ])->toString();
+  }
+
+  $head = &$metatag_attachments['#attached']['html_head'];
+  $canonical = NULL;
+  foreach ($head as &$attachment) {
+    if (($attachment[1] ?? '') === 'canonical_url') {
+      if ($paged && ($attachment[0]['#attributes']['href'] ?? NULL) === $current) {
+        $attachment[0]['#attributes']['href'] = $paged;
+      }
+      $canonical = $attachment[0]['#attributes']['href'] ?? NULL;
+    }
+  }
+  unset($attachment);
+
+  // og:url built from the current page should match the canonical URL, so
+  // the front page and paged listings don't announce a different address.
+  // On a node page og:url may instead be the node's own URL, which is built
+  // in the node's language: on /es/ the front page node still gives /home.
+  if ($canonical) {
+    $page_urls = array_filter([$current, _az_seo_route_node_url()]);
+    foreach ($head as &$attachment) {
+      if (($attachment[1] ?? '') === 'og_url' && in_array($attachment[0]['#attributes']['content'] ?? NULL, $page_urls, TRUE)) {
+        $attachment[0]['#attributes']['content'] = $canonical;
+      }
+    }
+    unset($attachment);
+  }
+}
+
+/**
+ * Gets the absolute URL of the node shown by the current route.
+ *
+ * @return string|null
+ *   The node's canonical URL, or NULL when the route shows no node.
+ */
+function _az_seo_route_node_url(): ?string {
+  $node = \Drupal::routeMatch()->getParameter('node');
+  if (!$node instanceof NodeInterface) {
+    return NULL;
+  }
+  return $node->toUrl('canonical', ['absolute' => TRUE])->toString();
+}
+
+/**
+ * Gets the pager position of the current request on a paged listing page.
+ *
+ * The answer comes from the route and the view's saved configuration, never
+ * from the pager built during the request: a view served from the render
+ * cache does not run, so no pager exists then and the result would change
+ * with the state of the cache.
+ *
+ * @return int
+ *   The zero-based page number when the current route is a Views page display
+ *   that splits its results into pages and the request asks for a page after
+ *   the first one.
+ *   Zero otherwise.
+ */
+function _az_seo_listing_page_number(): int {
+  // InputBag::get() throws a "400 Bad Request" exception when the value is
+  // an array, as in ?page[]=1, so read the raw value instead. An array is
+  // never a valid pager position.
+  $page = \Drupal::request()->query->all()['page'] ?? NULL;
+  // Drupal pagers are zero-based: page=0 is the first page, which keeps the
+  // bare URL. Only a single positive integer is a valid pager position.
+  if (!is_string($page) || !ctype_digit($page) || strlen($page) > 9 || (int) $page < 1) {
+    return 0;
+  }
+
+  // Views page routes carry the view and display as route defaults.
+  $route = \Drupal::routeMatch()->getRouteObject();
+  $view_id = $route?->getDefault('view_id');
+  $display_id = $route?->getDefault('display_id');
+  if (!is_string($view_id) || !is_string($display_id)) {
+    return 0;
+  }
+
+  // A display either overrides the pager or inherits the default display's.
+  $displays = \Drupal::config('views.view.' . $view_id)->get('display') ?? [];
+  $pager = $displays[$display_id]['display_options']['pager']
+    ?? $displays['default']['display_options']['pager']
+    ?? [];
+  if (in_array($pager['type'] ?? 'none', ['none', 'some'], TRUE)) {
+    return 0;
+  }
+  // Zero items per page means the listing shows everything on one page, so
+  // every "page" is a copy of the first.
+  if ((int) ($pager['options']['items_per_page'] ?? 0) < 1) {
+    return 0;
+  }
+
+  return (int) $page;
 }

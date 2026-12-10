@@ -4,9 +4,9 @@ dependencies: {  }
 id: global
 label: Global
 tags:
-  canonical_url: '[site:url]'
+  canonical_url: '[current-page:url]'
   og_site_name: '[site:name]'
-  og_url: '[site:url]'
+  og_url: '[current-page:url]'
   shortlink: '[site:url]'
   twitter_cards_type: summary
   schema_organization_description: '[site:slogan]'
