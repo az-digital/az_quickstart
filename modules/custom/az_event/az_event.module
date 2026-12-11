@@ -366,27 +366,35 @@ function az_event_preprocess_node(&$variables) {
 
   // Only for the event content type.
   if ($node->getType() === 'az_event') {
-    if (isset($variables['elements']) && $variables['elements']['#view_mode'] == 'az_card_alternate') {
-      $variables['#attached']['library'][] = 'az_card/az_card_title_hover';
-      $variables['#attached']['library'][] = 'az_event/az_event_card';
+    if (isset($variables['elements'])) {
+      if ($variables['elements']['#view_mode'] == 'az_card' || $variables['elements']['#view_mode'] == 'az_row') {
+    //    dpr($variables);
 
-      // Render the first thumbnail with the card image classes, so the image
-      // gets rounded corners and zooms on hover. Without access, leave the
-      // field formatter's output, which performs its own access check.
-      $renderer = \Drupal::service('renderer');
-      foreach ($node->get('field_az_media_thumbnail_image')->referencedEntities() as $media) {
-        $access = $media->access('view', NULL, TRUE);
-        $card_image = $access->isAllowed()
-          ? \Drupal::service('az_card.image')->generateImageRenderArray($media)
-          : [];
-        if (!empty($card_image)) {
-          $card_image['#item_attributes']['class'][] = 'rounded-top-4';
-          $card_image['#item_attributes']['class'][] = 'hover-img-zoom-in';
-          $renderer->addCacheableDependency($card_image, $access);
-          $renderer->addCacheableDependency($card_image, $media);
-          $variables['content']['field_az_media_thumbnail_image'] = $card_image;
+        $variables['#attached']['library'][] = 'az_card/az_card_title_hover';
+        $variables['#attached']['library'][] = 'az_event/az_event_card';
+      }
+      if ($variables['elements']['#view_mode'] == 'az_card_alternate') {
+        $variables['#attached']['library'][] = 'az_card/az_card_title_hover';
+        $variables['#attached']['library'][] = 'az_event/az_event_card';
+        // Render the first thumbnail with the card image classes, so the image
+        // gets rounded corners and zooms on hover. Without access, leave the
+        // field formatter's output, which performs its own access check.
+        //TODO: This renders the image, regardless of its position or whether its enabled in display.
+        $renderer = \Drupal::service('renderer');
+        foreach ($node->get('field_az_media_thumbnail_image')->referencedEntities() as $media) {
+          $access = $media->access('view', NULL, TRUE);
+          $card_image = $access->isAllowed()
+            ? \Drupal::service('az_card.image')->generateImageRenderArray($media)
+            : [];
+          if (!empty($card_image)) {
+            $card_image['#item_attributes']['class'][] = 'rounded-top-4';
+            $card_image['#item_attributes']['class'][] = 'hover-img-zoom-in';
+            $renderer->addCacheableDependency($card_image, $access);
+            $renderer->addCacheableDependency($card_image, $media);
+            $variables['content']['field_az_media_thumbnail_image'] = $card_image;
+          }
+          break;
         }
-        break;
       }
     }
     // Only process if we see view information.
