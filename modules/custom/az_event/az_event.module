@@ -368,6 +368,8 @@ function az_event_preprocess_node(&$variables) {
   if ($node->getType() === 'az_event') {
     if (isset($variables['elements'])) {
       if ($variables['elements']['#view_mode'] == 'az_card' || $variables['elements']['#view_mode'] == 'az_row') {
+    //    dpr($variables);
+
         $variables['#attached']['library'][] = 'az_card/az_card_title_hover';
         $variables['#attached']['library'][] = 'az_event/az_event_card';
       }

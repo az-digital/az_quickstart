@@ -35,9 +35,10 @@ third_party_settings:
       weight: 0
       format_type: link
       format_settings:
-        classes: text-decoration-none hover
+        classes: 'stretched-link text-reset text-decoration-none az-event-card d-flex flex-column flex-grow-1'
         show_empty_fields: false
         id: ''
+        label_as_html: false
         target: custom_uri
         custom_uri: '[node:az-canonical-url]'
         target_attribute: default
@@ -87,8 +88,10 @@ third_party_settings:
       weight: 16
       format_type: html_element
       format_settings:
-        classes: 'col-8 col-lg-10'
+        classes: 'col-8 col-lg-10 card bg-cloud hover overflow-hidden az-event-row-card'
+        show_empty_fields: false
         id: ''
+        label_as_html: false
         element: div
         show_label: false
         label_element: h3
@@ -142,8 +145,10 @@ third_party_settings:
       weight: 19
       format_type: html_element
       format_settings:
-        classes: 'text-bg-gray-100 p-3 text-body-secondary rounded'
+        classes: 'az-start-date mt-0 position-relative z-1 text-bg-red rounded-1 fw-bolder text-center text-uppercase'
+        show_empty_fields: false
         id: ''
+        label_as_html: false
         element: div
         show_label: false
         label_element: h3
@@ -219,9 +224,10 @@ third_party_settings:
       weight: 4
       format_type: html_element
       format_settings:
-        classes: 'row g-0 text-bg-gray-100 ms-n3 ms-md-0 rounded'
+        classes: 'row g-0 ms-n3 ms-md-0 rounded'
         show_empty_fields: false
         id: ''
+        label_as_html: false
         element: div
         show_label: false
         label_element: h3
@@ -319,6 +325,7 @@ hidden:
   field_az_featured_image_as_thumb: true
   field_az_link: true
   field_az_location: true
+  field_az_metatag: true
   field_az_photos: true
   field_az_subheading: true
   field_az_trellis_id: true
