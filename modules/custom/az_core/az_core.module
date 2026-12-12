@@ -209,6 +209,12 @@ function az_core_token_info() {
           'description' => t("Returns the link title value of field_az_link if present on the node or nothing if not."),
         ],
       ],
+      'current-page' => [
+        'az-canonical-url' => [
+          'name' => t("AZ Canonical URL"),
+          'description' => t("Returns the absolute URL of the current page without its query string, except the pager position on paged Views listings, such as /news?page=1."),
+        ],
+      ],
     ],
   ];
 }
@@ -236,8 +242,93 @@ function az_core_tokens($type, $tokens, array $data, array $options, BubbleableM
       }
     }
   }
+  elseif ($type === 'current-page' && isset($tokens['az-canonical-url'])) {
+    $replacements[$tokens['az-canonical-url']] = az_core_current_page_canonical_url($options, $bubbleable_metadata);
+  }
 
   return $replacements;
+}
+
+/**
+ * Token replacement callback providing the current page's canonical URL.
+ *
+ * Returns the value of [current-page:url], which is the absolute URL of the
+ * current page without its query string. On a paged Views listing the pager
+ * position is added, so /news?page=1 stays /news?page=1 while
+ * /news?utm_source=x becomes /news. Google asks for each page in a paginated
+ * series to carry its own canonical URL.
+ *
+ * Starting from [current-page:url] keeps every other page, such as the front
+ * page or a "Page not found" page, exactly as that token reports it.
+ *
+ * @param array $options
+ *   The token replacement options from hook_tokens().
+ * @param \Drupal\Core\Render\BubbleableMetadata|null $bubbleable_metadata
+ *   The cacheability metadata of the token replacement, if any.
+ *
+ * @return string
+ *   The current page's canonical URL.
+ *
+ * @see https://developers.google.com/search/docs/specialty/ecommerce/pagination-and-incremental-page-loading
+ */
+function az_core_current_page_canonical_url(array $options = [], ?BubbleableMetadata $bubbleable_metadata = NULL): string {
+  $bubbleable_metadata?->addCacheContexts(['url.query_args:page']);
+  $url = \Drupal::token()->replacePlain('[current-page:url]', [], $options, $bubbleable_metadata);
+  $page = _az_core_listing_page_number();
+  if ($page) {
+    $url .= '?page=' . $page;
+  }
+  return $url;
+}
+
+/**
+ * Gets the pager position of the current request on a paged listing page.
+ *
+ * The answer comes from the route and the view's saved configuration, never
+ * from the pager built during the request: a view served from the render
+ * cache does not run, so no pager exists then and the result would change
+ * with the state of the cache.
+ *
+ * @return int
+ *   The zero-based page number when the current route is a Views page display
+ *   that splits its results into pages and the request asks for a page after
+ *   the first one.
+ *   Zero otherwise.
+ */
+function _az_core_listing_page_number(): int {
+  // InputBag::get() throws a "400 Bad Request" exception when the value is
+  // an array, as in ?page[]=1, so read the raw value instead. An array is
+  // never a valid pager position.
+  $page = \Drupal::request()->query->all()['page'] ?? NULL;
+  // Drupal pagers are zero-based: page=0 is the first page, which keeps the
+  // bare URL. Only a single positive integer is a valid pager position.
+  if (!is_string($page) || !ctype_digit($page) || strlen($page) > 9 || (int) $page < 1) {
+    return 0;
+  }
+
+  // Views page routes carry the view and display as route defaults.
+  $route = \Drupal::routeMatch()->getRouteObject();
+  $view_id = $route?->getDefault('view_id');
+  $display_id = $route?->getDefault('display_id');
+  if (!is_string($view_id) || !is_string($display_id)) {
+    return 0;
+  }
+
+  // A display either overrides the pager or inherits the default display's.
+  $displays = \Drupal::config('views.view.' . $view_id)->get('display') ?? [];
+  $pager = $displays[$display_id]['display_options']['pager']
+    ?? $displays['default']['display_options']['pager']
+    ?? [];
+  if (in_array($pager['type'] ?? 'none', ['none', 'some'], TRUE)) {
+    return 0;
+  }
+  // Zero items per page means the listing shows everything on one page, so
+  // every "page" is a copy of the first.
+  if ((int) ($pager['options']['items_per_page'] ?? 0) < 1) {
+    return 0;
+  }
+
+  return (int) $page;
 }
 
 /**

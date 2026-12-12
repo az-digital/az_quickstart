@@ -44,8 +44,8 @@ class GlobalCanonicalUpdateTest extends KernelTestBase {
     ]);
     az_seo_update_1130801();
     $tags = $this->config('metatag.metatag_defaults.global')->get('tags');
-    $this->assertSame('[current-page:url]', $tags['canonical_url']);
-    $this->assertSame('[current-page:url]', $tags['og_url']);
+    $this->assertSame('[current-page:az-canonical-url]', $tags['canonical_url']);
+    $this->assertSame('[current-page:az-canonical-url]', $tags['og_url']);
     $this->assertSame('[current-page:title] | [site:name]', $tags['title']);
   }
 
@@ -60,7 +60,7 @@ class GlobalCanonicalUpdateTest extends KernelTestBase {
     az_seo_update_1130801();
     $tags = $this->config('metatag.metatag_defaults.global')->get('tags');
     $this->assertSame('https://example.com/[current-page:url:path]', $tags['canonical_url']);
-    $this->assertSame('[current-page:url]', $tags['og_url']);
+    $this->assertSame('[current-page:az-canonical-url]', $tags['og_url']);
   }
 
   /**
@@ -70,7 +70,7 @@ class GlobalCanonicalUpdateTest extends KernelTestBase {
     $this->writeGlobalTags(['canonical_url' => '[site:url]']);
     az_seo_update_1130801();
     $tags = $this->config('metatag.metatag_defaults.global')->get('tags');
-    $this->assertSame('[current-page:url]', $tags['canonical_url']);
+    $this->assertSame('[current-page:az-canonical-url]', $tags['canonical_url']);
     $this->assertArrayNotHasKey('og_url', $tags);
   }
 
