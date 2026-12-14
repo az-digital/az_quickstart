@@ -77,6 +77,7 @@
 }
 
 /* No image: the date badge is the card's first child. */
+
 .node--type-az-event.node--view-mode-az-card-alternate .az-start-date:first-child {
   margin-top: 1.5rem;
 }
