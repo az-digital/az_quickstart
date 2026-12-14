@@ -2,6 +2,7 @@
 
 namespace Drupal\az_paragraphs\Plugin\paragraphs\Behavior;
 
+use Drupal\az_core\Utility\AZBootstrapColorNames;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\paragraphs\ParagraphInterface;
 
@@ -56,7 +57,7 @@ class AZCardsParagraphBehavior extends AZDefaultParagraphsBehavior {
         'title-on-image' => $this->t('Title on image'),
       ],
       '#default_value' => $config['card_title_style'] ?? 'default',
-      '#description' => $this->t('Select a card title style.'),
+      '#description' => $this->t('Select a card title style. With "Title on image", a card that has no body text and no visible link shows as a square image with the title on it.'),
     ];
 
     $form['card_title_level'] = [
@@ -88,7 +89,7 @@ class AZCardsParagraphBehavior extends AZDefaultParagraphsBehavior {
         'display-1' => $this->t('Largest Display Heading'),
       ],
       '#default_value' => $config['card_title_display'] ?? 'h5',
-      '#description' => $this->t('Select the display size of the title. <a href="https://digital.arizona.edu/arizona-bootstrap/docs/2.0/content/typography/#display-headings" target="_blank">Learn about display heading sizes</a>.'),
+      '#description' => $this->t('Select the display size of the title. <a href="https://digital.arizona.edu/arizona-bootstrap/v5/docs/5.2/content/typography/#display-headings" target="_blank">Learn about display heading sizes</a>.'),
     ];
 
     $form['card_clickable'] = [
@@ -137,15 +138,15 @@ class AZCardsParagraphBehavior extends AZDefaultParagraphsBehavior {
       '#options' => [
         'text-dark-silver' => $this->t('Dark Silver (default)'),
         'text-blue' => $this->t('Blue'),
-        'text-sky' => $this->t('Sky'),
-        'text-oasis' => $this->t('Oasis'),
+        'text-rain' => $this->t('Rain'),
+        'text-arroyo-blue' => $this->t('Arroyo Blue'),
         'text-azurite' => $this->t('Azurite'),
-        'text-midnight' => $this->t('Midnight'),
+        'text-tinta' => $this->t('Tinta'),
         'text-ash' => $this->t('Ash'),
         'text-black' => $this->t('Black'),
         'text-white' => $this->t('White'),
       ],
-      '#default_value' => $config['card_deck_title_color'] ?? 'text-dark-silver',
+      '#default_value' => AZBootstrapColorNames::updateClasses($config['card_deck_title_color'] ?? 'text-dark-silver'),
       '#description' => $this->t('Change the color of the Card group title.'),
     ];
 

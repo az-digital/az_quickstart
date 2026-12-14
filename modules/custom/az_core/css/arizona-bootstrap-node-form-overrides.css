@@ -4,6 +4,18 @@
   @see https://github.com/az-digital/az_quickstart/issues/4711
 */
 
+body {
+  --bs-body-font-size: 16px;
+}
+
+.field--name-field-az-main-content .paragraph {
+  font-size: 18px;
+}
+
+.ck-content {
+  --ck-content-font-size: 18px;
+}
+
 .toolbar-tray a {
   font-weight: unset;
 }
@@ -65,9 +77,22 @@ ul.filter-tips,
   color: var(--messages-fg-color);
 }
 
+.messages.messages--info {
+  color: #0c234b !important;
+
+  .messages__title {
+    color: unset;
+  }
+
+  .messages__content a {
+    color: rgba(var(--bs-link-color-rgb),var(--bs-link-opacity,1)) !important;
+  }
+}
+
 /* Restore Claro select width in admin pages. */
-.form-select {
+.form-item .form-select {
   width: unset !important;
+  font-size: 1rem;
 }
 
 /* Restore Claro font styles in admin pages. */
@@ -116,4 +141,20 @@ ul.filter-tips,
 /* Set standard Material Symbols axis values. */
 .material-symbols-rounded {
   font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
+}
+
+/* Override Arizona Bootstrap styles for view edit forms. */
+.views-edit-view {
+  h2 {
+    font-size: revert;
+    line-height: revert;
+  }
+
+  h3 {
+    line-height: 1.2;
+  }
+
+  ol, ul {
+    padding-left: unset !important;
+  }
 }

@@ -60,18 +60,18 @@ function az_media_form_alter(&$form, FormStateInterface $form_state, $form_id) {
  *
  *   For CSS settings, if there is no value a default will be used.
  */
-function template_preprocess_az_responsive_background_image(array &$variables) {
+function _az_media_initial_preprocess_az_responsive_background_image(array &$variables) {
 
   $responsive_image_style = ResponsiveImageStyle::load($variables['responsive_image_style_id']);
 
   // If a responsive image style is not selected, log the error and stop
   // execution.
   if (!$responsive_image_style) {
-    $variables = [];
     \Drupal::logger('az_media')
       ->log(RfcLogLevel::ERROR, 'Failed to load responsive image style: “@style“ while displaying responsive image.', [
         '@style' => $variables['responsive_image_style_id'],
       ]);
+    $variables = [];
     return;
   }
 
@@ -167,6 +167,7 @@ function az_media_theme() {
         'y' => 'center',
         'z_index' => 'auto',
       ],
+      'initial preprocess' => '_az_media_initial_preprocess_az_responsive_background_image',
     ],
   ];
 }

@@ -133,11 +133,11 @@ function az_core_toolbar() {
  * Reference: https://www.drupal.org/i/2904757#comment-13421490
  */
 function az_core_pathauto_pattern_alter(PathautoPatternInterface $pattern, array $context) {
-  // Manually specify default AZQS pattern.
-  $azqs_pattern = '[node:menu-link:parents:join-path]/[node:menu-link]';
+  // Get the default Pathauto pattern for Quickstart.
+  $azqs_default_pattern = \Drupal::config('pathauto.pattern.default')->get('pattern');
 
-  // Check if context is node and pattern is the AZQS default.
-  if ($context['module'] === 'node' && $pattern->getPattern() === $azqs_pattern) {
+  // Check if context is node and pattern is the Quickstart default.
+  if ($context['module'] === 'node' && $pattern->getPattern() === $azqs_default_pattern) {
     $menu = $context['data']['node']->__get('menu');
 
     // Set pattern to fallback if menu is not enabled.
@@ -376,9 +376,13 @@ function az_core_form_taxonomy_term_form_alter(&$form, FormStateInterface $form_
  *
  * Adds style overrides for claro/node-form and arizona-bootstrap.
  */
-function az_core_form_webform_edit_form_alter(&$form, FormStateInterface $form_state) {
-  $form['#attached']['library'][] = 'az_core/claro-node-form-overrides';
-  $form['#attached']['library'][] = 'az_core/arizona-bootstrap-node-form-overrides';
+function az_core_form_webform_form_alter(&$form, FormStateInterface $form_state, $form_id) {
+  $build_info = $form_state->getBuildInfo();
+  $base_form_id = $build_info['base_form_id'] ?? NULL;
+  if ($base_form_id === 'webform_form') {
+    $form['#attached']['library'][] = 'az_core/claro-node-form-overrides';
+    $form['#attached']['library'][] = 'az_core/arizona-bootstrap-node-form-overrides';
+  }
 }
 
 /**
@@ -589,8 +593,7 @@ function az_core_preprocess_entity_embed_container(array &$variables) {
 /**
  * Implements hook_block_build_BASE_BLOCK_ID_alter().
  *
- * Adds a cache key to identify mobile nav blocks. The az_barrio page template
- * checks this key prior to the lazy building of the block.
+ * Adds a cache key to identify mobile nav blocks.
  */
 function az_core_block_build_mobile_nav_block_alter(array &$build, BlockPluginInterface $block): void {
   $build['#cache']['keys'][] = 'mobile_nav_block';
