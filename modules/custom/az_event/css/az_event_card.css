@@ -4,7 +4,7 @@
   width: min-content;
   min-width: 4rem;
   font-size: 20px;
-  padding: .625rem;
+  padding: .625rem 0;
   line-height: 24px;
 }
 
@@ -52,6 +52,17 @@
 
 .views-view-grid > :has(> .node--type-az-event.node--view-mode-az-card) {
   margin-bottom: 2rem;
+}
+
+/* Overwrite figcaptions with hover effect */
+.card.bg-cloud.hover figcaption, .card.bg-cloud.hover figcaption {
+  color: var(--bs-secondary-color);
+  transition: color .3s ease-out;
+}
+
+.card.bg-cloud.hover:hover figcaption, .card.bg-cloud.hover:focus figcaption {
+  color: var(--bs-white);
+  transition: color .3s ease-out;
 }
 
 

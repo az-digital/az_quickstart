@@ -145,7 +145,7 @@ third_party_settings:
       weight: 1
       format_type: html_element
       format_settings:
-        classes: 'az-start-date mt-0 position-relative z-1 text-bg-red rounded-1 fw-bolder text-center text-uppercase'
+        classes: 'az-start-date w-100 ms-0 ps-0 mt-0 position-relative z-1 text-bg-red rounded-1 fw-bolder text-center text-uppercase'
         show_empty_fields: false
         id: ''
         label_as_html: false
