@@ -55,9 +55,11 @@
 }
 
 /* Overwrite figcaptions with hover effect */
+
 .card.bg-cloud.hover figcaption, .card.bg-cloud.hover figcaption {
   color: var(--bs-secondary-color);
   transition: color .3s ease-out;
+  border-bottom: 0px;
 }
 
 .card.bg-cloud.hover:hover figcaption, .card.bg-cloud.hover:focus figcaption {
