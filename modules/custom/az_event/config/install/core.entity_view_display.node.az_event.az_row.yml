@@ -205,8 +205,10 @@ third_party_settings:
       weight: 6
       format_type: html_element
       format_settings:
-        classes: fw-bold
+        classes: 'az-event-when small fw-bolder'
+        show_empty_fields: false
         id: ''
+        label_as_html: false
         element: div
         show_label: false
         label_element: h3
