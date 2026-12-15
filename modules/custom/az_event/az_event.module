@@ -387,7 +387,7 @@ function az_event_preprocess_node(&$variables) {
             : [];
           if (!empty($card_image)) {
             if ($variables['elements']['#view_mode'] == 'az_row') {
-              // Overwrite az_event_card library's card-img-top with full rounding class.
+              // Overwrite library's card-img-top with full rounding class.
               $card_image['#item_attributes']['class'][] = 'rounded-4';
             }
             $card_image['#item_attributes']['class'][] = 'hover-img-zoom-in';
