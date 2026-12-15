@@ -25,7 +25,7 @@
         "az-digital/az-icons": "1.0.5",
         "citation-style-language/locales": "0.0.107",
         "citation-style-language/styles": "0.0.668",
-        "composer/installers": "^2.0",
+        "composer/installers": "^2.4.0",
         "cweagans/composer-patches": "^1.7",
         "devanych/mime-types": "2.1.2",
         "drupal/access_unpublished": "1.9.0",
