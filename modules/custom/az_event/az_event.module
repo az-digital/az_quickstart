@@ -372,7 +372,7 @@ function az_event_preprocess_node(&$variables) {
         $variables['#attached']['library'][] = 'az_card/az_card_title_hover';
         $variables['#attached']['library'][] = 'az_event/az_event_card';
       }
-      if ($variables['elements']['#view_mode'] == 'az_card_alternate') {
+      if ($variables['elements']['#view_mode'] == 'az_card_alternate' || $variables['elements']['#view_mode'] == 'az_row') {
         $variables['#attached']['library'][] = 'az_card/az_card_title_hover';
         $variables['#attached']['library'][] = 'az_event/az_event_card';
         // Render the first thumbnail with the card image classes, so the image
@@ -386,7 +386,10 @@ function az_event_preprocess_node(&$variables) {
             ? \Drupal::service('az_card.image')->generateImageRenderArray($media)
             : [];
           if (!empty($card_image)) {
-            $card_image['#item_attributes']['class'][] = 'rounded-top-4';
+            if($variables['elements']['#view_mode'] == 'az_row') {
+              // Overwrite az_event_card library's card-img-top with a full rounding class
+              $card_image['#item_attributes']['class'][] = 'rounded-4';
+            }
             $card_image['#item_attributes']['class'][] = 'hover-img-zoom-in';
             $renderer->addCacheableDependency($card_image, $access);
             $renderer->addCacheableDependency($card_image, $media);
