@@ -347,16 +347,22 @@ class AZColorClassUpdateTest extends KernelTestBase {
     $this->assertEquals($spanish_revision_id, $current_revision_id);
     // Point each language in $missing at its own paragraph revision that
     // doesn't exist.
+    $node_id = $this->reload($cards)->get('parent_id')->value;
+    $this->assertNotEmpty($node_id);
     foreach ($missing as $delta => $langcode) {
       foreach (['node__field_main_content', 'node_revision__field_main_content'] as $table) {
         \Drupal::database()->update($table)
           ->fields(['field_main_content_target_revision_id' => 999990 + $delta])
-          ->condition('entity_id', $cards->get('parent_id')->value)
+          ->condition('entity_id', $node_id)
           ->condition('langcode', $langcode)
           ->execute();
       }
     }
     $this->container->get('entity_type.manager')->getStorage('node')->resetCache();
+    $used = $this->container->get('az_core.content_field_updater')->getUsedRevisionIds($this->reload($cards));
+    foreach ($missing as $delta => $langcode) {
+      $this->assertSame(999990 + $delta, $used[$langcode]);
+    }
     $logger = new TestLogger();
     $this->container->get('logger.factory')->addLogger($logger);
 
