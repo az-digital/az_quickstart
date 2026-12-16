@@ -243,7 +243,7 @@ jobs:
     # don't pull or start MySQL.
     services:
       mysql:
-        image: ${{ matrix.test.type != 'Unit' && 'public.ecr.aws/docker/library/mysql:8' || '' }}
+        image: ${{ matrix.test.type != 'Unit' && 'mysql:8' || '' }}
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: yes
           MYSQL_DATABASE: db
@@ -316,7 +316,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: public.ecr.aws/docker/library/mysql:8
+        image: mysql:8
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: yes
           MYSQL_DATABASE: db
@@ -367,7 +367,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: public.ecr.aws/docker/library/mysql:8
+        image: mysql:8
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: yes
           MYSQL_DATABASE: db
