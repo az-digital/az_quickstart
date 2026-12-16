@@ -32,7 +32,15 @@ jobs:
           TESTS_JSON="{\"test\":["
           while IFS= read -r line; do
             name=$(basename -s .php "$line")
-            TESTS_JSON+="{\"file\":\"$line\", \"name\":\"$name\"},"
+            # Record the test type from its path so the phpunit job only
+            # starts the service containers that type needs. Tests outside
+            # tests/src/<Type>/ are typed "Other" and get MySQL.
+            if [[ "$line" =~ /tests/src/(Unit|Kernel|Functional|FunctionalJavascript)/ ]]; then
+              type="${BASH_REMATCH[1]}"
+            else
+              type="Other"
+            fi
+            TESTS_JSON+="{\"file\":\"$line\", \"name\":\"$name\", \"type\":\"$type\"},"
           done <<< "$TESTS"
           TESTS_JSON=${TESTS_JSON%?}
           TESTS_JSON+="]}"
@@ -231,13 +239,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
+    # A service whose image is an empty string is not started, so each test
+    # only pulls the containers its type needs: ChromeDriver for
+    # FunctionalJavascript tests, and MySQL for everything but Unit tests.
     services:
       chromedriver:
-        image: drupalci/webdriver-chromedriver:production
+        image: ${{ matrix.test.type == 'FunctionalJavascript' && 'drupalci/webdriver-chromedriver:production' || '' }}
         ports:
           - 9515
       mysql:
-        image: mysql:8
+        image: ${{ matrix.test.type != 'Unit' && 'public.ecr.aws/docker/library/mysql:8' || '' }}
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: yes
           MYSQL_DATABASE: db
@@ -294,7 +305,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8
+        image: public.ecr.aws/docker/library/mysql:8
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: yes
           MYSQL_DATABASE: db
@@ -345,7 +356,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8
+        image: public.ecr.aws/docker/library/mysql:8
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: yes
           MYSQL_DATABASE: db
