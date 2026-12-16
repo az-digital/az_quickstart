@@ -113,6 +113,11 @@ class AZParagraphsJavascriptTest extends QuickstartFunctionalJavascriptTestBase 
     // Save the node.
     $page->pressButton('Save');
 
+    // Wait for the saved node page to load. Reading the page text before the
+    // browser finishes navigating away from the edit form can fail with a
+    // stale element reference.
+    $assert->statusMessageContainsAfterWait('has been updated.', 'status');
+
     // Check for our additions to the node.
     $assert->pageTextContains('Card One');
     $assert->pageTextContains('Card Two');
