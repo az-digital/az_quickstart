@@ -104,6 +104,16 @@ services:
           --no-interaction \
           update --optimize-autoloader
 
+        # Run composer again so patches added, changed or removed by this build
+        # are applied. composer-patches 1.x checks for patch changes against the
+        # packages installed before the run, so a patch change for a package
+        # whose version didn't change is only picked up on the next run.
+        # @see https://github.com/az-digital/az_quickstart/issues/6369
+        composer \
+          --working-dir=$AZQS_COMPOSER_ROOT \
+          --no-interaction \
+          install --optimize-autoloader
+
         # Link the document root to the expected path.
         ln -snf "${AZQS_DOCROOT}" "${DOCROOT}"
 

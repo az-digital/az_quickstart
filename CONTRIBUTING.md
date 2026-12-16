@@ -125,6 +125,25 @@ ddev start
 ddev install
 ```
 
+### Composer patches in an existing local site
+If you switch to a branch that adds, changes, or removes a composer patch for a
+package whose version stays the same, running `composer install` or
+`composer update` once won't apply the change. The version of
+[composer-patches](https://github.com/cweagans/composer-patches) we use only
+notices patch changes from Quickstart's `composer.json` on the next composer
+run, so run composer a second time:
+```
+ddev composer install
+```
+or
+```
+lando composer install
+```
+On the second run, composer reports `Removing package ... so that it can be
+re-installed and re-patched.` for each affected package. A fresh `lando install`
+or `ddev install` on a new project isn't affected.
+See [#6369](https://github.com/az-digital/az_quickstart/issues/6369).
+
 ### Visual Studio Code integration
 
 Since the codebase you'll be editing exists **inside the Lando or DDEV Docker
