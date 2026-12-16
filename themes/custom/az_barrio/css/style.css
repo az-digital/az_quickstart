@@ -431,32 +431,6 @@ td.menu-disabled {
   margin-left: 0 !important;
 }
 
-.region-header-ua-utilities .az-search-block .search-block-form:not(.az-search) .input-group button {
-  display: flex;
-  align-items: center;
-  font-size: 20px;
-  color: #8B0015;
-  background-color: #ffffff;
-  border: 1px solid #ced4da;
-  padding: 0 8px;
-}
-
-.region-header-ua-utilities .az-search-block.az-search-block-blue .search-block-form:not(.az-search) .input-group .button {
-  color: var(--bs-blue);
-}
-
-.region-header-ua-utilities .az-search-block .search-block-form:not(.az-search) .input-group button:hover,
-.region-header-ua-utilities .az-search-block .search-block-form:not(.az-search) .input-group button:focus {
-  background-color: var(--bs-chili);
-  color: var(--bs-white);
-}
-
-.region-header-ua-utilities .az-search-block.az-search-block-blue .search-block-form:not(.az-search) .input-group button:hover,
-.region-header-ua-utilities .az-search-block.az-search-block-blue .search-block-form:not(.az-search) .input-group button:focus {
-  background-color: var(--bs-blue);
-  color: var(--bs-white);
-}
-
 /* Removing mobile duplicate menu link only if it is a no-link (https://www.drupal.org/node/2032759) */
 a.nolink + ul .sf-clone-parent {
   display: none;
