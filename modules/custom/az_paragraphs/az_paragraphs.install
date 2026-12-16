@@ -11,6 +11,7 @@
 use Drupal\az_core\Utility\AZBootstrapColorNames;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Entity\Query\QueryException;
+use Drupal\paragraphs\ParagraphInterface;
 
 /**
  * Implements hook_update_last_removed().
@@ -505,7 +506,9 @@ function az_paragraphs_update_1130501() {
  * Arizona Bootstrap 5.3.0 renamed its brand colors (for example, Midnight is
  * now Tinta) and kept the old class names as deprecated aliases. This renames
  * the color classes saved in paragraph behavior settings and in card and
- * ranking fields. Only the current revision of each paragraph is updated.
+ * ranking fields. Each paragraph is updated in the revision that the current
+ * revision of its parent (the page) uses. For most paragraphs, that is the
+ * paragraph's current revision.
  */
 function az_paragraphs_update_1130701(&$sandbox) {
   // Behavior settings that hold color classes, keyed by behavior plugin ID.
@@ -574,9 +577,26 @@ function az_paragraphs_update_1130701(&$sandbox) {
     $sandbox['updated_count'] = 0;
   }
 
+  /** @var \Drupal\az_core\AZContentFieldUpdaterInterface $field_updater */
+  $field_updater = \Drupal::service('az_core.content_field_updater');
+
   $ids = array_slice($sandbox['ids'], $sandbox['progress'], 25);
   foreach ($paragraph_storage->loadMultiple($ids) as $paragraph) {
     /** @var \Drupal\paragraphs\ParagraphInterface $paragraph */
+    // Update the revision that the current revision of the paragraph's parent
+    // uses. For most paragraphs, that is the paragraph's current revision.
+    // Without this, a published page can keep the old class names. For
+    // example, after a revert to a draft revision, the paragraph's current
+    // revision is the draft's copy, and the published page still uses an
+    // older copy. A paragraph that its parent's current revision doesn't use
+    // is updated in its own current revision.
+    $used_revision_id = $field_updater->getUsedRevisionId($paragraph);
+    if ($used_revision_id !== NULL && $used_revision_id !== (int) $paragraph->getRevisionId()) {
+      $used_revision = $paragraph_storage->loadRevision($used_revision_id);
+      if ($used_revision instanceof ParagraphInterface) {
+        $paragraph = $used_revision;
+      }
+    }
     $needs_update = FALSE;
 
     foreach (array_keys($paragraph->getTranslationLanguages()) as $langcode) {

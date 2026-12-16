@@ -389,19 +389,16 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
   }
 
   /**
-   * Returns the paragraph revision that its parent's current revision uses.
-   *
-   * For example, a published page with a newer draft shows its own copy of
-   * each paragraph. The paragraph's current revision can be the draft's copy.
-   *
-   * @param \Drupal\paragraphs\ParagraphInterface $paragraph
-   *   The current revision of the paragraph.
-   *
-   * @return int|null
-   *   The paragraph revision ID, or NULL if the paragraph has no parent or the
-   *   parent's current revision doesn't use it.
+   * {@inheritdoc}
    */
-  protected function getUsedRevisionId(ParagraphInterface $paragraph): ?int {
+  public function getUsedRevisionId(ParagraphInterface $paragraph): ?int {
+    // If the entity type of the paragraph's parent no longer exists, return
+    // NULL. For example, the module that provided it was removed. Without
+    // this, Paragraph::getParentEntity() gives PHP warnings for the paragraph.
+    $parent_type = $paragraph->get('parent_type')->value;
+    if ($parent_type && !$this->entityTypeManager->hasDefinition($parent_type)) {
+      return NULL;
+    }
     $parent = $paragraph->getParentEntity();
     $parent_field = $paragraph->get('parent_field_name')->value;
     if (!$parent instanceof ContentEntityInterface || !$parent_field || !$parent->hasField($parent_field)) {

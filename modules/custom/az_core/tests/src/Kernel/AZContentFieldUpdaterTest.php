@@ -185,6 +185,29 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
   }
 
   /**
+   * Tests a paragraph whose parent has an entity type that no longer exists.
+   *
+   * For example, the module that provided the parent's entity type was
+   * removed. The paragraph is skipped, with no PHP warnings.
+   */
+  public function testMissingParentEntityType(): void {
+    $paragraph = Paragraph::create([
+      'type' => 'text',
+      'field_text' => '<p>Old text</p>',
+      'parent_type' => 'custom_removed',
+      'parent_id' => 1,
+      'parent_field_name' => 'field_custom',
+    ]);
+    $paragraph->save();
+
+    $sandbox = $this->runUpdate([$paragraph->id()]);
+
+    $this->assertSame(0, $sandbox['updated_count']);
+    $this->assertSame(1, $sandbox['skipped']);
+    $this->assertSame('<p>Old text</p>', Paragraph::load($paragraph->id())->get('field_text')->value);
+  }
+
+  /**
    * Runs the updater on the text field of paragraphs until it finishes.
    *
    * It replaces "Old" with "New", and makes new revisions.
