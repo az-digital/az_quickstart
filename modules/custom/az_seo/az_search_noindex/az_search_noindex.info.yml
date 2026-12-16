@@ -1,0 +1,11 @@
+name: Quickstart Search Noindex
+description: 'Provides a search plugin that respects metatag robots noindex values'
+core_version_requirement: ^11.4 || ^12
+type: module
+package: 'The University of Arizona - Experimental'
+lifecycle: experimental
+lifecycle_link: 'https://github.com/az-digital/az_quickstart/blob/main/RELEASES.md#experimental-features'
+dependencies:
+  - 'metatag:metatag'
+  - 'search:search_node'
+  - 'search_exclude:search_exclude'
