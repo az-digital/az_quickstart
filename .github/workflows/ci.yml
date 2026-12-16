@@ -239,14 +239,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
-    # A service whose image is an empty string is not started, so each test
-    # only pulls the containers its type needs: ChromeDriver for
-    # FunctionalJavascript tests, and MySQL for everything but Unit tests.
+    # A service whose image is an empty string is not started, so Unit tests
+    # don't pull or start MySQL.
     services:
-      chromedriver:
-        image: ${{ matrix.test.type == 'FunctionalJavascript' && 'drupalci/webdriver-chromedriver:production' || '' }}
-        ports:
-          - 9515
       mysql:
         image: ${{ matrix.test.type != 'Unit' && 'public.ecr.aws/docker/library/mysql:8' || '' }}
         env:
@@ -268,6 +263,21 @@ jobs:
         run: |
           cd az-quickstart-scaffolding
           php -S 172.17.0.1:8080 -t web &
+      - name: Start ChromeDriver
+        if: matrix.test.type == 'FunctionalJavascript'
+        # Use the Chrome and ChromeDriver that come with the runner image
+        # instead of pulling a ChromeDriver container from Docker Hub.
+        run: |
+          mkdir -pv $GITHUB_WORKSPACE/az-quickstart-scaffolding/reports
+          google-chrome --version
+          "$CHROMEWEBDRIVER/chromedriver" --version
+          "$CHROMEWEBDRIVER/chromedriver" --port=9515 --log-path=$GITHUB_WORKSPACE/az-quickstart-scaffolding/reports/chromedriver.log &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:9515/status && exit 0
+            sleep 1
+          done
+          echo "ChromeDriver did not start." >&2
+          exit 1
       - name: Prepare test directories
         run: |
           mkdir -pv $GITHUB_WORKSPACE/az-quickstart-scaffolding/reports
@@ -289,7 +299,7 @@ jobs:
           SIMPLETEST_BASE_URL: http://172.17.0.1:8080
           BROWSERTEST_OUTPUT_DIRECTORY: ${{ github.workspace }}/az-quickstart-scaffolding/web/sites/simpletest/browser_output
           BROWSERTEST_OUTPUT_VERBOSE: true
-          MINK_DRIVER_ARGS_WEBDRIVER: '["chrome", {"browserName":"chrome","goog:chromeOptions":{"args":["--disable-gpu","--headless","--disable-dev-shm-usage","--no-sandbox"]}}, "http://127.0.0.1:${{ job.services.chromedriver.ports[9515] }}"]'
+          MINK_DRIVER_ARGS_WEBDRIVER: '["chrome", {"browserName":"chrome","goog:chromeOptions":{"args":["--disable-gpu","--headless","--disable-dev-shm-usage","--no-sandbox"]}}, "http://127.0.0.1:9515"]'
       - name: Upload PHPUnit Artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -298,6 +308,7 @@ jobs:
           path: |
             ./az-quickstart-scaffolding/web/sites/simpletest/browser_output/
             ./az-quickstart-scaffolding/reports/junit.xml
+            ./az-quickstart-scaffolding/reports/chromedriver.log
 
   install:
     name: drush site:install
