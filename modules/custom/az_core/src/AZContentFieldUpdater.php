@@ -146,9 +146,18 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
 
       $updated_before = $sandbox['updated_count'];
 
+      // The revision that becomes the entity's current revision when it is
+      // saved. For a paragraph whose languages use different revisions, that
+      // is the fallback revision, which loadUsedRevisions() puts last. The
+      // other revisions are saved as revisions that aren't current, so the
+      // current revision keeps its languages even if the fallback revision
+      // needs no update. Each language of the parent still points at the
+      // revision that it uses.
+      $default_revision = end($revisions);
+
       // Check all languages that exist for entity.
-      foreach ($revisions as $langcode => $entity) {
-        $entity = $entity->getTranslation($langcode);
+      foreach ($revisions as $langcode => $revision) {
+        $entity = $revision->getTranslation($langcode);
         $language = $entity->language();
 
         $needs_update = FALSE;
@@ -224,7 +233,7 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
           // Create new revision if requested.
           if ($options['create_revisions'] && $entity instanceof RevisionableInterface) {
             $entity->setNewRevision(TRUE);
-            $entity->isDefaultRevision(TRUE);
+            $entity->isDefaultRevision($revision === $default_revision);
 
             // Add revision metadata for non-paragraph entities.
             if ($entity instanceof RevisionLogInterface && !$entity instanceof ParagraphInterface) {
@@ -494,12 +503,13 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
       }
     }
     // Put the fallback revision last. The caller saves the revisions in this
-    // order, and the last save becomes the paragraph's current revision.
-    // Without this, the paragraph's current revision can lose a language. For
-    // example, the English page uses a revision with English only, and the
-    // Spanish page, which was added later, uses a revision with both
-    // languages. If the revision with English only is saved last, code that
-    // loads the paragraph by its ID finds no Spanish.
+    // order, and only the last one becomes the paragraph's current revision
+    // when it is saved. Without this, the paragraph's current revision can
+    // lose a language. For example, the English page uses a revision with
+    // English only, and the Spanish page, which was added later, uses a
+    // revision with both languages. If the revision with English only became
+    // the current revision, code that loads the paragraph by its ID would find
+    // no Spanish.
     $fallback = $used[$fallback_id];
     unset($used[$fallback_id]);
     $used[$fallback_id] = $fallback;

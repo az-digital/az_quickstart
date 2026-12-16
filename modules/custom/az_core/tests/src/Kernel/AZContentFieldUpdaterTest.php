@@ -366,6 +366,37 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
   }
 
   /**
+   * Tests that the current revision keeps its languages when it isn't updated.
+   *
+   * The English page uses a revision with English only, which needs the
+   * update. The Spanish page uses the paragraph's current revision, which has
+   * both languages and needs no update. Only the English revision is saved,
+   * and the current revision stays the same, so it keeps Spanish.
+   */
+  public function testCurrentRevisionNotUpdatedKeepsLanguages(): void {
+    $this->addSpanish(TRUE);
+    $node = $this->createTranslatedPage();
+    $paragraph_id = $node->get('field_main_content')->target_id;
+    $this->editParagraph($node, 'es', '<p>Other ES</p>');
+    $node = $this->reload($node);
+    $spanish_revision_id = $node->getTranslation('es')->get('field_main_content')->target_revision_id;
+    $this->assertNotEquals($node->get('field_main_content')->target_revision_id, $spanish_revision_id);
+    $paragraph = Paragraph::load($paragraph_id);
+    $this->assertEquals($spanish_revision_id, $paragraph->getRevisionId());
+    $this->assertSame(['en', 'es'], array_keys($paragraph->getTranslationLanguages()));
+
+    $sandbox = $this->runUpdate([$paragraph_id]);
+
+    $this->assertSame(1, $sandbox['updated_count']);
+    $this->assertSame('<p>New EN</p>', $this->getShownText($node, 'en'));
+    $this->assertSame('<p>Other ES</p>', $this->getShownText($node, 'es'));
+    $this->container->get('entity_type.manager')->getStorage('paragraph')->resetCache();
+    $paragraph = Paragraph::load($paragraph_id);
+    $this->assertEquals($spanish_revision_id, $paragraph->getRevisionId());
+    $this->assertSame(['en', 'es'], array_keys($paragraph->getTranslationLanguages()));
+  }
+
+  /**
    * Tests a page with a language that its paragraph doesn't have.
    *
    * The page is in English and Spanish, and the paragraph is in English only.
