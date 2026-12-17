@@ -597,7 +597,11 @@ function az_paragraphs_update_1130701(&$sandbox) {
     // its own current revision.
     $revisions = [];
     foreach (array_unique($field_updater->getUsedRevisionIds($paragraph)) as $used_revision_id) {
-      $used_revision = ($used_revision_id === (int) $paragraph->getRevisionId()) ? $paragraph : $paragraph_storage->loadRevision($used_revision_id);
+      // Load other revisions without the entity cache, as
+      // AZContentFieldUpdater does. A cached copy can have been given an
+      // original while it was used, and then core refuses to save it in place
+      // if it was a default revision once.
+      $used_revision = ($used_revision_id === (int) $paragraph->getRevisionId()) ? $paragraph : $paragraph_storage->loadRevisionUnchanged($used_revision_id);
       if ($used_revision instanceof ParagraphInterface) {
         $revisions[] = $used_revision;
       }
