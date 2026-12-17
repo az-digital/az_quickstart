@@ -19,8 +19,8 @@ use Drupal\Core\Entity\Sql\SqlEntityStorageInterface;
  * arizona_icons and material_symbols icon, in every formatted text field,
  * including fields a site added.
  *
- * AZContentFieldUpdater saves each change as a new revision, with a log
- * message that starts with the name of this function.
+ * AZContentFieldUpdater saves each change in place, without new revisions,
+ * so a page with a draft keeps the draft as its latest revision.
  */
 function az_icons_post_update_rename_icon_colors(&$sandbox) {
   $entity_type_manager = \Drupal::entityTypeManager();
@@ -32,7 +32,6 @@ function az_icons_post_update_rename_icon_colors(&$sandbox) {
     $sandbox['fields'] = [];
     $sandbox['max'] = 0;
     $entity_field_manager = \Drupal::service('entity_field.manager');
-    $revisionable_type_ids = array_keys(array_filter($entity_type_manager->getDefinitions(), fn ($entity_type) => $entity_type->isRevisionable()));
     foreach ($sandbox['formats'] ? $entity_type_manager->getDefinitions() : [] as $entity_type_id => $entity_type) {
       if (!$entity_type instanceof ContentEntityTypeInterface || !is_subclass_of($entity_type->getStorageClass(), SqlEntityStorageInterface::class)) {
         continue;
@@ -46,23 +45,21 @@ function az_icons_post_update_rename_icon_colors(&$sandbox) {
             ->accessCheck(FALSE)
             ->condition("$field_name.$format_column", $sandbox['formats'], 'IN')
             ->condition("$field_name.$column", '<drupal-icon', 'CONTAINS');
-          // Skip paragraphs on content without revisions, such as a paragraph
-          // field a site added to users. Without this, AZContentFieldUpdater
-          // would throw an exception, and the update would stop.
-          if ($entity_type_id === 'paragraph') {
-            $query->condition('parent_type', $revisionable_type_ids, 'IN');
+          // Search every revision, not just the current one. A draft can have
+          // an icon that the current revision doesn't, and after a revert to
+          // a draft, the published page can use an older paragraph revision
+          // that has one. AZContentFieldUpdater updates the revisions that
+          // are in use.
+          if ($entity_type->isRevisionable()) {
+            $query->allRevisions();
           }
-          $ids = $query->execute();
+          $ids = array_unique($query->execute());
           if ($ids) {
             $sandbox['fields'][] = [
               'entity_type_id' => $entity_type_id,
               'field_name' => $field_name,
               'value_key' => $column,
               'format_key' => $format_column,
-              // Users have no revisions. Without this, a user with an icon in
-              // a text field would make AZContentFieldUpdater throw an
-              // exception, and the update would stop.
-              'create_revisions' => $entity_type->isRevisionable(),
               'sandbox' => ['ids' => array_values($ids), 'max' => count($ids)],
             ];
             $sandbox['max'] += count($ids);
@@ -86,8 +83,6 @@ function az_icons_post_update_rename_icon_colors(&$sandbox) {
       AZIconColorNames::updateMarkup(...),
       $field['sandbox'],
       [
-        'create_revisions' => $field['create_revisions'],
-        'prefix' => __FUNCTION__,
         'suffix' => 'for Arizona Bootstrap 5.3 color names',
         'batch_size' => 25,
         'value_key' => $field['value_key'],
