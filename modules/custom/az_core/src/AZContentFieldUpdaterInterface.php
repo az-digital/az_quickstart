@@ -30,13 +30,7 @@ interface AZContentFieldUpdaterInterface {
    *   Additional options:
    *   - create_revisions: (bool) Whether to create new revisions. When TRUE,
    *     will also make them the default revision and update parent entity
-   *     revisions for paragraphs. For a paragraph, it updates the revision
-   *     that the parent's current revision uses, and skips a paragraph that
-   *     the parent's current revision doesn't use, such as one an editor
-   *     removed or one that only a draft uses. If the languages of the
-   *     parent use different revisions of the paragraph, it updates each
-   *     language of the paragraph in the revision that the same language of
-   *     the parent uses. Defaults to FALSE.
+   *     revisions for paragraphs. Defaults to FALSE.
    *   - save_in_place: (bool) Whether to save the changed revisions in place,
    *     without new revisions. Takes the place of create_revisions. It updates
    *     the entity's current revision, and its latest revision if that is a
