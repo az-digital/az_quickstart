@@ -40,6 +40,7 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
     'config_sync',
     'config_update',
     'content_moderation',
+    'content_translation',
     'entity_reference_revisions',
     'field',
     'file',
@@ -360,6 +361,89 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
   }
 
   /**
+   * Tests a page with a draft in each language.
+   *
+   * A Spanish draft is saved, then an English draft. The Spanish edit form
+   * still opens the Spanish draft, which isn't the latest revision, so it's
+   * updated too. The update doesn't change which revision each language's
+   * edit form opens.
+   */
+  public function testTranslationDrafts(): void {
+    $this->addSpanish(FALSE);
+    // Like a multilingual site. Without content translation, a page isn't
+    // translatable, and each language's edit form opens the latest revision.
+    $this->container->get('content_translation.manager')->setEnabled('node', 'page', TRUE);
+    $this->createField('node', 'page', 'field_body', 'text_long', 1);
+    FieldConfig::loadByName('node', 'page', 'field_body')->set('translatable', TRUE)->save();
+    $workflow = $this->createEditorialWorkflow();
+    $this->addEntityTypeAndBundleToWorkflow($workflow, 'node', 'page');
+    $node = Node::create([
+      'type' => 'page',
+      'title' => 'Page',
+      'field_body' => '<p>Old EN</p>',
+      'moderation_state' => 'published',
+    ]);
+    $node->save();
+    $node->addTranslation('es', [
+      'title' => 'Pagina',
+      'field_body' => '<p>Old ES</p>',
+      'moderation_state' => 'published',
+    ])->save();
+    $es_draft_id = $this->saveTranslationDraft($node, 'es', '<p>Old ES, draft</p>');
+    $en_draft_id = $this->saveTranslationDraft($node, 'en', '<p>Old EN, draft</p>');
+    $storage = $this->container->get('entity_type.manager')->getStorage('node');
+    $this->assertEquals($es_draft_id, $this->getActiveRevisionId($node, 'es'));
+    $this->assertEquals($en_draft_id, $this->getActiveRevisionId($node, 'en'));
+    // Core takes the English draft's Spanish values from the published
+    // revision, not the Spanish draft.
+    $en_draft_es_text = $this->loadRevision($en_draft_id)->getTranslation('es')->get('field_body')->value;
+    $this->assertSame('<p>Old ES</p>', $en_draft_es_text);
+    $revision_count = $this->countRevisions($node);
+
+    $sandbox = ['ids' => [$node->id()], 'max' => 1];
+    do {
+      $this->container->get('az_core.content_field_updater')->processFieldUpdates(
+        'node',
+        'field_body',
+        fn (string $value): string => str_replace('Old', 'New', $value),
+        $sandbox,
+        ['format_required' => FALSE],
+      );
+    } while ($sandbox['#finished'] < 1);
+
+    $this->assertSame($revision_count, $this->countRevisions($node));
+    $published = $this->reload($node);
+    $this->assertSame('published', $published->get('moderation_state')->value);
+    $this->assertSame('<p>New EN</p>', $published->get('field_body')->value);
+    $this->assertSame('<p>New ES</p>', $published->getTranslation('es')->get('field_body')->value);
+    $storage->resetCache();
+    $this->assertSame('<p>New ES, draft</p>', $this->loadRevision($es_draft_id)->getTranslation('es')->get('field_body')->value);
+    $en_draft = $this->loadRevision($en_draft_id);
+    $this->assertSame('<p>New EN, draft</p>', $en_draft->get('field_body')->value);
+    $this->assertSame('<p>New ES</p>', $en_draft->getTranslation('es')->get('field_body')->value);
+    $this->assertEquals($es_draft_id, $this->getActiveRevisionId($node, 'es'));
+    $this->assertEquals($en_draft_id, $this->getActiveRevisionId($node, 'en'));
+  }
+
+  /**
+   * Tests that a loaded entity isn't left marked as syncing.
+   *
+   * The updater saves the cached copy of the entity. Code that holds that
+   * copy and saves it later should get a normal save.
+   */
+  public function testSyncingRestored(): void {
+    $node = $this->createPage('<p>Old text</p>');
+    $paragraph_id = $node->get('field_main_content')->target_id;
+    $paragraph = Paragraph::load($paragraph_id);
+    $this->assertInstanceOf(ParagraphInterface::class, $paragraph);
+
+    $this->runUpdate([$paragraph_id]);
+
+    $this->assertSame('<p>New text</p>', $paragraph->get('field_text')->value);
+    $this->assertFalse($paragraph->isSyncing());
+  }
+
+  /**
    * Runs the updater on the text field of paragraphs until it finishes.
    *
    * It replaces "Old" with "New", with the default options, which save in
@@ -425,6 +509,49 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
     $storage->resetCache([$node->id()]);
     $latest = $this->loadRevision($storage->getLatestRevisionId($node->id()));
     return $this->loadParagraphRevision($latest->get('field_main_content')->get(1)->get('target_revision_id')->getValue())->get('field_text')->value;
+  }
+
+  /**
+   * Saves a draft in one language of a page, as its edit form does.
+   *
+   * It starts from the revision that the language's edit form opens.
+   *
+   * @param \Drupal\node\NodeInterface $node
+   *   The page.
+   * @param string $langcode
+   *   The langcode.
+   * @param string $text
+   *   The new text of field_body.
+   *
+   * @return int
+   *   The revision ID of the draft.
+   */
+  protected function saveTranslationDraft(NodeInterface $node, string $langcode, string $text): int {
+    $storage = $this->container->get('entity_type.manager')->getStorage('node');
+    $active = $this->loadRevision($this->getActiveRevisionId($node, $langcode));
+    $draft = $storage->createRevision($active->getTranslation($langcode), FALSE);
+    $draft->set('field_body', $text);
+    $draft->set('moderation_state', 'draft');
+    $draft->save();
+    return (int) $draft->getRevisionId();
+  }
+
+  /**
+   * Returns the revision that a language's edit form opens.
+   *
+   * @param \Drupal\node\NodeInterface $node
+   *   The page.
+   * @param string $langcode
+   *   The langcode.
+   *
+   * @return int
+   *   The revision ID.
+   */
+  protected function getActiveRevisionId(NodeInterface $node, string $langcode): int {
+    $this->container->get('entity_type.manager')->getStorage('node')->resetCache();
+    $active = $this->container->get('entity.repository')->getActive('node', $node->id(), ['langcode' => $langcode]);
+    $this->assertInstanceOf(NodeInterface::class, $active);
+    return (int) $active->getRevisionId();
   }
 
   /**

@@ -33,10 +33,11 @@ interface AZContentFieldUpdaterInterface {
    *     revisions for paragraphs. When FALSE, the changed revisions are saved
    *     in place, as syncing, so content moderation doesn't make new revisions
    *     and the revision log messages stay the same. It updates the entity's
-   *     current revision, and its latest revision if that is a draft, so a
-   *     draft stays the latest revision. For a paragraph, it updates the
-   *     revisions that the current and latest revisions of its parent use,
-   *     and the paragraph's own current revision. Defaults to FALSE.
+   *     current revision and its drafts: the latest revision, and for each
+   *     language, the revision its edit form opens. Drafts stay the revisions
+   *     that editors open. For a paragraph, it updates the revisions that the
+   *     current revision and drafts of its parent use, and the paragraph's
+   *     own current revision. Defaults to FALSE.
    *   - prefix: (string|null) Optional prefix for revision log messages. Useful
    *     for including the update hook name.
    *   - suffix: (string|null) Optional suffix to append to both revision log

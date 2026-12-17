@@ -8,6 +8,7 @@ use Drupal\Core\Entity\RevisionableInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
 use Drupal\Core\Entity\RevisionLogInterface;
 use Drupal\Core\Entity\TranslatableRevisionableInterface;
+use Drupal\Core\Entity\TranslatableRevisionableStorageInterface;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\paragraphs\ParagraphInterface;
@@ -388,8 +389,15 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
     foreach ($this->loadRevisionsToUpdateInPlace($entity) as $revision) {
       $languages = [];
       foreach ($revision->getTranslationLanguages() as $langcode => $language) {
-        if ($this->updateValues($revision->getTranslation($langcode), $field_name, $processor, $options)) {
+        $translation = $revision->getTranslation($langcode);
+        if ($this->updateValues($translation, $field_name, $processor, $options)) {
           $languages[] = $language->getName();
+          // Core marks a translation that changes as affected by the revision,
+          // if it isn't marked. The edit form for that language would then
+          // open this revision instead of the language's own draft.
+          if ($translation instanceof TranslatableRevisionableInterface && $translation->isRevisionTranslationAffected() === NULL) {
+            $translation->setRevisionTranslationAffected(FALSE);
+          }
         }
       }
       if (!$languages) {
@@ -399,7 +407,9 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
         $revision->setNewRevision(FALSE);
       }
       // Without this, content moderation saves a moderated entity as a new
-      // revision, and the time it was changed is updated.
+      // revision, and the time it was changed is updated. The entity can be
+      // the cached copy, so it gets its previous syncing state back.
+      $was_syncing = $revision->isSyncing();
       $revision->setSyncing(TRUE);
       static::$savingInPlace = TRUE;
       try {
@@ -407,6 +417,7 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
       }
       finally {
         static::$savingInPlace = FALSE;
+        $revision->setSyncing($was_syncing);
       }
       $message = 'Updated @bundle @type @id in place (revision: @vid) for @languages';
       if ($options['suffix']) {
@@ -426,10 +437,11 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
   /**
    * Loads the revisions of an entity to update in place.
    *
-   * These are the entity's current revision, and its latest revision if that
-   * is a draft. For a paragraph, these are the revisions that the current and
-   * latest revisions of its parent use, and the paragraph's own current
-   * revision. After a revert to a draft, that is the draft's copy.
+   * These are the entity's current revision and its drafts, as
+   * getDraftRevisionIds() finds them. For a paragraph, these are the
+   * revisions that the current revision and drafts of its parent use, and the
+   * paragraph's own current revision. After a revert to a draft, that is the
+   * draft's copy.
    *
    * @param \Drupal\Core\Entity\ContentEntityInterface $entity
    *   The entity, as loaded.
@@ -447,26 +459,24 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
     if ($entity instanceof ParagraphInterface) {
       $used_ids = $this->getUsedRevisionIds($entity);
       $revision_ids = array_merge($revision_ids, array_values($used_ids));
-      // Look for the parent's latest revision even if its current revision
-      // doesn't use the paragraph, for example when a draft added it. Skip
-      // a parent whose entity type no longer exists, as
-      // getUsedRevisionIds() does.
+      // Look for the parent's drafts even if its current revision doesn't
+      // use the paragraph, for example when a draft added it. Skip a parent
+      // whose entity type no longer exists, as getUsedRevisionIds() does.
       $parent_type = $entity->get('parent_type')->value;
       $parent = ($parent_type && $this->entityTypeManager->hasDefinition($parent_type)) ? $entity->getParentEntity() : NULL;
       $parent_field = (string) $entity->get('parent_field_name')->value;
-      if ($parent instanceof ContentEntityInterface && $parent->getEntityType()->isRevisionable()) {
+      if ($parent instanceof ContentEntityInterface) {
         $parent_storage = $this->entityTypeManager->getStorage($parent->getEntityTypeId());
-        $latest_id = $parent_storage instanceof RevisionableStorageInterface ? $parent_storage->getLatestRevisionId($parent->id()) : NULL;
-        if ($latest_id && (int) $latest_id !== (int) $parent->getRevisionId()) {
-          $latest = $parent_storage->loadRevision($latest_id);
-          if ($latest instanceof ContentEntityInterface && $latest->hasField($parent_field)) {
-            $revision_ids = array_merge($revision_ids, array_values($this->findParagraphRevisionIds($latest, $parent_field, $entity)));
+        foreach ($this->getDraftRevisionIds($parent) as $draft_id) {
+          $draft = $parent_storage instanceof RevisionableStorageInterface ? $parent_storage->loadRevision($draft_id) : NULL;
+          if ($draft instanceof ContentEntityInterface && $draft->hasField($parent_field)) {
+            $revision_ids = array_merge($revision_ids, array_values($this->findParagraphRevisionIds($draft, $parent_field, $entity)));
           }
         }
       }
     }
-    elseif ($latest_id = $storage->getLatestRevisionId($entity->id())) {
-      $revision_ids[] = (int) $latest_id;
+    else {
+      $revision_ids = array_merge($revision_ids, $this->getDraftRevisionIds($entity));
     }
 
     $revisions = [];
@@ -486,6 +496,43 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
       $revisions[$revision_id] = $revision;
     }
     return $revisions;
+  }
+
+  /**
+   * Gets the IDs of an entity's drafts, which editors open to edit it.
+   *
+   * These are its latest revision, and for each language, the latest revision
+   * that affected it, unless that was a default revision once. That is the
+   * revision the edit form opens for the language. The current revision
+   * isn't included.
+   *
+   * @param \Drupal\Core\Entity\ContentEntityInterface $entity
+   *   The entity's current revision.
+   *
+   * @return int[]
+   *   The revision IDs.
+   *
+   * @see \Drupal\Core\Entity\EntityRepository::getLatestTranslationAffectedRevision()
+   */
+  protected function getDraftRevisionIds(ContentEntityInterface $entity): array {
+    $storage = $this->entityTypeManager->getStorage($entity->getEntityTypeId());
+    if (!$entity->getEntityType()->isRevisionable() || !$storage instanceof RevisionableStorageInterface) {
+      return [];
+    }
+    $ids = [(int) $storage->getLatestRevisionId($entity->id())];
+    if ($entity instanceof TranslatableRevisionableInterface && $entity->isTranslatable() && $storage instanceof TranslatableRevisionableStorageInterface) {
+      foreach (array_keys($entity->getTranslationLanguages()) as $langcode) {
+        $id = (int) $storage->getLatestTranslationAffectedRevisionId($entity->id(), $langcode);
+        if (!$id || in_array($id, $ids, TRUE)) {
+          continue;
+        }
+        $revision = $storage->loadRevision($id);
+        if ($revision instanceof RevisionableInterface && !($revision->wasDefaultRevision() && !$revision->isDefaultRevision())) {
+          $ids[] = $id;
+        }
+      }
+    }
+    return array_values(array_diff(array_filter($ids), [(int) $entity->getRevisionId()]));
   }
 
   /**
