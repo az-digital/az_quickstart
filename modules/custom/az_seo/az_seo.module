@@ -5,6 +5,9 @@
  * Contains az_seo.module.
  */
 
+use Drupal\Core\Url;
+use Drupal\node\NodeInterface;
+
 /**
  * Implements hook_xmlsitemap_link_alter().
  *
@@ -21,4 +24,67 @@ function az_seo_xmlsitemap_link_alter(array &$link) {
       $link['status_override'] = 1;
     }
   }
+}
+
+/**
+ * Implements hook_page_attachments().
+ *
+ * The global canonical URL and og:url use [current-page:az-canonical-url],
+ * which depends on the pager position, so every page varies by the "page"
+ * query argument. Metatag only copies html_head items from its own
+ * attachments, so the token's cache context has to be added here.
+ */
+function az_seo_page_attachments(array &$attachments) {
+  $attachments['#cache']['contexts'][] = 'url.query_args:page';
+}
+
+/**
+ * Implements hook_metatags_attachments_alter().
+ *
+ * Keeps og:url in step with the canonical URL when og:url was built from the
+ * current page.
+ *
+ * On a node page og:url may instead be the node's own URL, which is built in
+ * the node's language: on /es/ the front page node still gives /home.
+ */
+function az_seo_metatags_attachments_alter(array &$metatag_attachments) {
+  if (empty($metatag_attachments['#attached']['html_head'])) {
+    return;
+  }
+
+  $head = &$metatag_attachments['#attached']['html_head'];
+  $canonical = NULL;
+  foreach ($head as $attachment) {
+    if (($attachment[1] ?? '') === 'canonical_url') {
+      $canonical = $attachment[0]['#attributes']['href'] ?? NULL;
+    }
+  }
+  if (!$canonical) {
+    return;
+  }
+
+  $page_urls = array_filter([
+    Url::fromRoute('<current>', [], ['absolute' => TRUE])->toString(),
+    _az_seo_route_node_url(),
+  ]);
+  foreach ($head as &$attachment) {
+    if (($attachment[1] ?? '') === 'og_url' && in_array($attachment[0]['#attributes']['content'] ?? NULL, $page_urls, TRUE)) {
+      $attachment[0]['#attributes']['content'] = $canonical;
+    }
+  }
+  unset($attachment);
+}
+
+/**
+ * Gets the absolute URL of the node shown by the current route.
+ *
+ * @return string|null
+ *   The node's canonical URL, or NULL when the route shows no node.
+ */
+function _az_seo_route_node_url(): ?string {
+  $node = \Drupal::routeMatch()->getParameter('node');
+  if (!$node instanceof NodeInterface) {
+    return NULL;
+  }
+  return $node->toUrl('canonical', ['absolute' => TRUE])->toString();
 }
