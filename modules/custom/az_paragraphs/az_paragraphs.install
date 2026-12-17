@@ -602,7 +602,9 @@ function az_paragraphs_update_1130701(&$sandbox) {
       // original while it was used, and then core refuses to save it in place
       // if it was a default revision once.
       $used_revision = ($used_revision_id === (int) $paragraph->getRevisionId()) ? $paragraph : $paragraph_storage->loadRevisionUnchanged($used_revision_id);
-      if ($used_revision instanceof ParagraphInterface) {
+      // A parent's field item can point at a revision of another paragraph if
+      // its data is broken. Don't update that paragraph.
+      if ($used_revision instanceof ParagraphInterface && (int) $used_revision->id() === (int) $paragraph->id()) {
         $revisions[] = $used_revision;
       }
       else {

@@ -3,6 +3,7 @@
 namespace Drupal\Tests\az_core\Kernel;
 
 use ColinODell\PsrTestLogger\TestLogger;
+use Drupal\az_core\AZContentFieldUpdater;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\KernelTests\KernelTestBase;
@@ -441,6 +442,38 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
 
     $this->assertSame('<p>New text</p>', $paragraph->get('field_text')->value);
     $this->assertFalse($paragraph->isSyncing());
+    $this->assertFalse(AZContentFieldUpdater::isSavingInPlace($paragraph));
+  }
+
+  /**
+   * Tests a page that points at a revision of another paragraph.
+   *
+   * If a page's field item has the paragraph's ID but another paragraph's
+   * revision ID, that revision isn't updated. A warning is logged, and the
+   * paragraph's own current revision is updated.
+   */
+  public function testUsedRevisionOfAnotherParagraph(): void {
+    $node = $this->createPage('<p>Old text</p>');
+    $paragraph_id = $node->get('field_main_content')->target_id;
+    $other = Paragraph::create(['type' => 'text', 'field_text' => '<p>Old other</p>']);
+    $other->save();
+    foreach (['node__field_main_content', 'node_revision__field_main_content'] as $table) {
+      \Drupal::database()->update($table)
+        ->fields(['field_main_content_target_revision_id' => $other->getRevisionId()])
+        ->condition('entity_id', $node->id())
+        ->execute();
+    }
+    $this->container->get('entity_type.manager')->getStorage('node')->resetCache();
+    $logger = new TestLogger();
+    $this->container->get('logger.factory')->addLogger($logger);
+
+    $this->runUpdate([$paragraph_id]);
+
+    $this->container->get('entity_type.manager')->getStorage('paragraph')->resetCache();
+    $this->assertSame('<p>New text</p>', Paragraph::load($paragraph_id)->get('field_text')->value);
+    $this->assertSame('<p>Old other</p>', $this->loadParagraphRevision($other->getRevisionId())->get('field_text')->value);
+    $warnings = array_filter($logger->records, fn (array $record): bool => str_starts_with((string) $record['message'], 'Could not load revision'));
+    $this->assertCount(1, $warnings);
   }
 
   /**

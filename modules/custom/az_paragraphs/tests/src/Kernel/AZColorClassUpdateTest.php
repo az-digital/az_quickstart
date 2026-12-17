@@ -402,6 +402,63 @@ class AZColorClassUpdateTest extends KernelTestBase {
   }
 
   /**
+   * Tests a page that points at a revision of another paragraph.
+   *
+   * If a page's field item has the paragraph's ID but another paragraph's
+   * revision ID, that revision isn't updated as the paragraph's. A warning is
+   * logged, and the paragraph's own current revision is updated.
+   */
+  public function testUsedRevisionOfAnotherParagraph(): void {
+    NodeType::create(['type' => 'page', 'name' => 'Page'])->save();
+    FieldStorageConfig::create([
+      'field_name' => 'field_main_content',
+      'entity_type' => 'node',
+      'type' => 'entity_reference_revisions',
+      'cardinality' => -1,
+      'settings' => ['target_type' => 'paragraph'],
+    ])->save();
+    FieldConfig::create([
+      'field_name' => 'field_main_content',
+      'entity_type' => 'node',
+      'bundle' => 'page',
+    ])->save();
+    $cards = Paragraph::create([
+      'type' => 'az_cards',
+      'field_az_cards' => [
+        ['title' => 'Card', 'options' => ['class' => 'text-bg-chili']],
+      ],
+    ]);
+    $node = Node::create([
+      'type' => 'page',
+      'title' => 'Page',
+      'field_main_content' => [$cards],
+    ]);
+    $node->save();
+    $other = Paragraph::create([
+      'type' => 'az_cards',
+      'field_az_cards' => [
+        ['title' => 'Other', 'options' => ['class' => 'text-bg-chili']],
+      ],
+    ]);
+    $other->save();
+    foreach (['node__field_main_content', 'node_revision__field_main_content'] as $table) {
+      \Drupal::database()->update($table)
+        ->fields(['field_main_content_target_revision_id' => $other->getRevisionId()])
+        ->condition('entity_id', $node->id())
+        ->execute();
+    }
+    $this->container->get('entity_type.manager')->getStorage('node')->resetCache();
+    $logger = new TestLogger();
+    $this->container->get('logger.factory')->addLogger($logger);
+
+    $this->runUpdate();
+
+    $this->assertSame('text-bg-sonoran-red', $this->getCardClass($this->reload($cards)->getRevisionId(), 'en'));
+    $warnings = array_filter($logger->records, fn (array $record): bool => str_starts_with((string) $record['message'], 'Could not load revision'));
+    $this->assertCount(1, $warnings);
+  }
+
+  /**
    * Tests a paragraph whose parent has an entity type that no longer exists.
    *
    * For example, the module that provided the parent's entity type was

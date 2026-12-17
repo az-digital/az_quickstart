@@ -3,6 +3,7 @@
 namespace Drupal\az_core;
 
 use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\RevisionableInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
@@ -28,11 +29,11 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
   protected $entityTypeManager;
 
   /**
-   * Whether an entity is being saved in place by this service.
+   * The entity value that marks an entity being saved in place.
    *
-   * @var bool
+   * It's set on the entity object only during the save, and isn't stored.
    */
-  protected static $savingInPlace = FALSE;
+  const SAVING_IN_PLACE = 'az_core_saving_in_place';
 
   /**
    * The logger factory.
@@ -310,13 +311,17 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
    *
    * The service saves in place as syncing, so content moderation doesn't make
    * a new revision. Code that treats a syncing save as an import can check
-   * this to tell the two apart.
+   * this to tell the two apart. Only the entity that this service saves is
+   * marked, so other saves during that save keep their own behavior.
+   *
+   * @param \Drupal\Core\Entity\EntityInterface $entity
+   *   The entity being saved.
    *
    * @return bool
-   *   TRUE during the save.
+   *   TRUE during the save of that entity.
    */
-  public static function isSavingInPlace(): bool {
-    return static::$savingInPlace;
+  public static function isSavingInPlace(EntityInterface $entity): bool {
+    return isset($entity->{static::SAVING_IN_PLACE});
   }
 
   /**
@@ -411,12 +416,12 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
       // the cached copy, so it gets its previous syncing state back.
       $was_syncing = $revision->isSyncing();
       $revision->setSyncing(TRUE);
-      static::$savingInPlace = TRUE;
+      $revision->{static::SAVING_IN_PLACE} = TRUE;
       try {
         $revision->save();
       }
       finally {
-        static::$savingInPlace = FALSE;
+        unset($revision->{static::SAVING_IN_PLACE});
         $revision->setSyncing($was_syncing);
       }
       $message = 'Updated @bundle @type @id in place (revision: @vid) for @languages';
@@ -485,7 +490,9 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
       // have been given an original while it was used, and then core
       // refuses to save it in place if it was a default revision once.
       $revision = ($revision_id === $current_id) ? $entity : $storage->loadRevisionUnchanged($revision_id);
-      if (!$revision instanceof ContentEntityInterface) {
+      // A parent's field item can point at a revision of another paragraph if
+      // its data is broken. Don't update that paragraph.
+      if (!$revision instanceof ContentEntityInterface || (int) $revision->id() !== (int) $entity->id()) {
         $this->loggerFactory->get('az_core')->warning('Could not load revision @vid of @type @id', [
           '@vid' => $revision_id,
           '@type' => $entity->getEntityTypeId(),
