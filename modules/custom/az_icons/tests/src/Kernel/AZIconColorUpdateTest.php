@@ -30,16 +30,6 @@ class AZIconColorUpdateTest extends KernelTestBase {
   use ContentModerationTestTrait;
 
   /**
-   * The start of the revision log message the update writes.
-   */
-  const LOG_PREFIX = 'az_icons_post_update_rename_icon_colors: ';
-
-  /**
-   * The end of the revision log message the update writes.
-   */
-  const LOG_SUFFIX = ' (for Arizona Bootstrap 5.3 color names)';
-
-  /**
    * {@inheritdoc}
    */
   protected static $modules = [
@@ -145,14 +135,12 @@ class AZIconColorUpdateTest extends KernelTestBase {
     $this->assertSame($this->icon('tinta'), $node->get('field_cards')->getValue()[0]['body']);
     $this->assertSame($this->icon('rain'), $node->get('field_cards')->getValue()[1]['body']);
     $this->assertSame($this->icon('saguaro'), $node->getTranslation('es')->get('body')->value);
-    // The update saves the node once for each column and language with an
-    // old name: the English body, the Spanish body, the summary, and the
-    // cards.
+    // The update counts each column and language with an old name: the
+    // English body, the Spanish body, the summary, and the cards. It saves
+    // the node in place, without new revisions.
     $this->assertSame('Renamed the Arizona Bootstrap color names in icons in 4 field values.', (string) $result);
-    $this->assertSame(5, $this->countRevisions($node));
-    $this->assertSame(self::LOG_PREFIX . 'Updated field field_cards on node ' . $node->id() . ' for English language' . self::LOG_SUFFIX, $node->getRevisionLogMessage());
-    // Old revisions are left as they are.
-    $this->assertSame($this->icon('sky'), $this->loadRevision($revision_id)->get('body')->summary);
+    $this->assertSame(1, $this->countRevisions($node));
+    $this->assertEquals($revision_id, $node->getRevisionId());
   }
 
   /**
@@ -191,11 +179,10 @@ class AZIconColorUpdateTest extends KernelTestBase {
   }
 
   /**
-   * Tests that a moderated page's published revision is renamed.
+   * Tests that a moderated page's published revision and draft are renamed.
    *
-   * The draft keeps the old names. The new published revision is newer than
-   * the draft, so the Edit form opens it instead of the draft. The draft is
-   * still in the Revisions tab.
+   * Both are saved in place, so the draft stays the latest revision, and
+   * editors can keep working on it.
    */
   public function testModeratedPage(): void {
     $workflow = $this->createEditorialWorkflow();
@@ -214,20 +201,24 @@ class AZIconColorUpdateTest extends KernelTestBase {
     $node->set('moderation_state', 'draft');
     $node->save();
     $draft_revision_id = $node->getRevisionId();
+    $published_revision_id = $this->reload($node)->getRevisionId();
 
     $this->runUpdate();
 
     $published = $this->reload($node);
     $this->assertSame($this->icon('rain'), $published->get('body')->value);
     $this->assertSame('published', $published->get('moderation_state')->value);
-    $this->assertStringStartsWith(self::LOG_PREFIX, $published->getRevisionLogMessage());
-    $this->assertGreaterThan($draft_revision_id, $published->getRevisionId());
-    $this->assertSame($this->icon('sky') . '<p>Unfinished edit</p>', $this->loadRevision($draft_revision_id)->get('body')->value);
-    $this->assertSame(3, $this->countRevisions($node));
+    $this->assertEquals($published_revision_id, $published->getRevisionId());
+    $draft = $this->loadRevision($draft_revision_id);
+    $this->assertSame($this->icon('rain') . '<p>Unfinished edit</p>', $draft->get('body')->value);
+    $this->assertSame('draft', $draft->get('moderation_state')->value);
+    $node_storage = $this->container->get('entity_type.manager')->getStorage('node');
+    $this->assertEquals($draft_revision_id, $node_storage->getLatestRevisionId($node->id()));
+    $this->assertSame(2, $this->countRevisions($node));
   }
 
   /**
-   * Tests that a person gets a published revision, not an import draft.
+   * Tests that a person stays published, and isn't made an import draft.
    *
    * @see az_person_node_presave()
    */
@@ -249,12 +240,11 @@ class AZIconColorUpdateTest extends KernelTestBase {
     $person = $this->reload($person);
     $this->assertSame($this->icon('rain'), $person->get('field_az_body')->value);
     $this->assertSame('published', $person->get('moderation_state')->value);
-    $this->assertStringStartsWith(self::LOG_PREFIX, $person->getRevisionLogMessage());
-    $this->assertSame(2, $this->countRevisions($person));
+    $this->assertSame(1, $this->countRevisions($person));
   }
 
   /**
-   * Tests that a paragraph's page gets a revision that uses the new paragraph.
+   * Tests that a paragraph is renamed in place, and its page isn't saved.
    */
   public function testParagraph(): void {
     $this->createParagraphField();
@@ -266,41 +256,41 @@ class AZIconColorUpdateTest extends KernelTestBase {
       ],
     ]);
     $node = $this->createNode('page', ['field_main_content' => [$paragraph]]);
+    $node_revision_id = $node->getRevisionId();
 
     $this->runUpdate();
 
     $node = $this->reload($node);
+    $this->assertEquals($node_revision_id, $node->getRevisionId());
+    $this->assertSame(1, $this->countRevisions($node));
     $item = $node->get('field_main_content')->first()->getValue();
     $this->assertEquals($paragraph->id(), $item['target_id']);
-    $this->assertNotEquals($paragraph->getRevisionId(), $item['target_revision_id']);
-    $revision = $this->container->get('entity_type.manager')->getStorage('paragraph')->loadRevision($item['target_revision_id']);
-    $this->assertInstanceOf(ParagraphInterface::class, $revision);
-    $this->assertSame($this->icon('rain'), $revision->get('field_text')->value);
-    $this->assertStringStartsWith(self::LOG_PREFIX . 'Updated child text paragraph ' . $paragraph->id(), $node->getRevisionLogMessage());
+    $this->assertEquals($paragraph->getRevisionId(), $item['target_revision_id']);
+    $this->assertSame($this->icon('rain'), $this->loadParagraphRevision($item['target_revision_id'])->get('field_text')->value);
   }
 
   /**
    * Tests a published page with a newer draft that edits its paragraph.
    *
-   * The live paragraph is renamed, and the page gets 2 published revisions
-   * that are newer than the draft, 1 for each paragraph field with an old
-   * name. The draft keeps its own copy of the paragraph, with the old names
-   * and the unfinished edit.
+   * The live paragraph and the draft's copy are both renamed in place. The
+   * page gets no new revisions, so the draft stays the latest revision, and
+   * its copy keeps the unfinished edit.
    */
   public function testDraftParagraph(): void {
     $page = $this->createPageWithDraft();
 
     $result = $this->runUpdate();
 
-    $this->assertSame('Renamed the Arizona Bootstrap color names in icons in 2 field values.', (string) $result);
-    $this->assertSame(4, $this->countRevisions($page['node']));
+    // The text and the card, in the live copy and in the draft's copy.
+    $this->assertSame('Renamed the Arizona Bootstrap color names in icons in 4 field values.', (string) $result);
+    $this->assertSame(2, $this->countRevisions($page['node']));
     $published = $this->reload($page['node']);
     $this->assertSame('published', $published->get('moderation_state')->value);
-    $this->assertGreaterThan($page['draft_revision_id'], $published->getRevisionId());
+    $this->assertLessThan($page['draft_revision_id'], $published->getRevisionId());
     $paragraph = $this->loadParagraphRevision($published->get('field_main_content')->target_revision_id);
     $this->assertSame($this->icon('rain'), $paragraph->get('field_text')->value);
     $this->assertSame($this->icon('tinta'), $paragraph->get('field_cards')->getValue()[0]['body']);
-    $this->assertDraftUnchanged($page);
+    $this->assertDraftRenamed($page);
   }
 
   /**
@@ -543,16 +533,20 @@ class AZIconColorUpdateTest extends KernelTestBase {
   }
 
   /**
-   * Asserts that a page's draft and its copy of the paragraph are unchanged.
+   * Asserts that a page's draft is still its latest revision, and renamed.
    *
    * @param array $page
    *   The page and its revision IDs, as createPageWithDraft() returns them.
    */
-  protected function assertDraftUnchanged(array $page): void {
+  protected function assertDraftRenamed(array $page): void {
+    $node_storage = $this->container->get('entity_type.manager')->getStorage('node');
+    $this->assertEquals($page['draft_revision_id'], $node_storage->getLatestRevisionId($page['node']->id()));
     $draft = $this->loadRevision($page['draft_revision_id']);
     $this->assertSame('draft', $draft->get('moderation_state')->value);
     $this->assertEquals($page['draft_paragraph_revision_id'], $draft->get('field_main_content')->target_revision_id);
-    $this->assertSame($this->icon('sky') . '<p>Unfinished edit</p>', $this->loadParagraphRevision($page['draft_paragraph_revision_id'])->get('field_text')->value);
+    $paragraph = $this->loadParagraphRevision($page['draft_paragraph_revision_id']);
+    $this->assertSame($this->icon('rain') . '<p>Unfinished edit</p>', $paragraph->get('field_text')->value);
+    $this->assertSame($this->icon('tinta'), $paragraph->get('field_cards')->getValue()[0]['body']);
   }
 
   /**

@@ -27,6 +27,13 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
   protected $entityTypeManager;
 
   /**
+   * Whether an entity is being saved in place by this service.
+   *
+   * @var bool
+   */
+  protected static $savingInPlace = FALSE;
+
+  /**
    * The logger factory.
    *
    * @var \Drupal\Core\Logger\LoggerChannelFactoryInterface
@@ -62,6 +69,7 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
     // Set default options.
     $options += [
       'create_revisions' => FALSE,
+      'save_in_place' => FALSE,
       'bundle_name' => '',
       'prefix' => '',
       'suffix' => '',
@@ -106,6 +114,12 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
           '@bundle' => $entity->bundle(),
         ]);
         $sandbox['skipped']++;
+        $sandbox['progress']++;
+        continue;
+      }
+
+      if ($options['save_in_place']) {
+        $this->updateInPlace($entity, $field_name, $processor, $options, $sandbox);
         $sandbox['progress']++;
         continue;
       }
@@ -160,74 +174,7 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
         $entity = $revision->getTranslation($langcode);
         $language = $entity->language();
 
-        $needs_update = FALSE;
-
-        $field = $entity->get($field_name);
-
-        // Skip if field doesn't exist or is empty.
-        if (!$field || $field->isEmpty()) {
-          continue;
-        }
-
-        // Single-value vs multi-value field handling.
-        if ($field->getFieldDefinition()->getFieldStorageDefinition()->getCardinality() === 1) {
-          // Single-value field.
-          $field_item = $field->first();
-          if (!$field_item) {
-            continue;
-          }
-
-          // Check format if required.
-          if ($options['format_required']) {
-            $format = $field_item->{$options['format_key']} ?? NULL;
-            if (!in_array($format, $options['allowed_formats'])) {
-              continue;
-            }
-          }
-
-          // Get current value using configured key.
-          $original_value = $field_item->{$options['value_key']} ?? NULL;
-          if (empty($original_value)) {
-            continue;
-          }
-
-          // Process the value.
-          $processed_value = $processor($original_value);
-          if ($processed_value !== $original_value) {
-            $field_item->{$options['value_key']} = $processed_value;
-            $needs_update = TRUE;
-          }
-        }
-        else {
-          // Multi-value field.
-          foreach ($field as $delta => $field_item) {
-            // Check format if required.
-            if ($options['format_required']) {
-              $format = $field_item->{$options['format_key']} ?? NULL;
-              if (!in_array($format, $options['allowed_formats'])) {
-                continue;
-              }
-            }
-
-            // Get current value using configured key.
-            $original_value = $field_item->{$options['value_key']} ?? NULL;
-            if (empty($original_value)) {
-              continue;
-            }
-
-            // Process the value.
-            $processed_value = $processor($original_value);
-            if ($processed_value !== $original_value) {
-              // For multi-value fields we need to preserve all properties.
-              $new_value = [];
-              foreach ($field_item->getProperties() as $property_name => $property) {
-                $new_value[$property_name] = ($property_name === $options['value_key']) ? $processed_value : $property->getValue();
-              }
-              $field->get($delta)->setValue($new_value);
-              $needs_update = TRUE;
-            }
-          }
-        }
+        $needs_update = $this->updateValues($entity, $field_name, $processor, $options);
 
         if ($needs_update) {
           // Create new revision if requested.
@@ -418,6 +365,20 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
   }
 
   /**
+   * Checks whether an entity is being saved in place by this service.
+   *
+   * The service saves in place as syncing, so content moderation doesn't make
+   * a new revision. Code that treats a syncing save as an import can check
+   * this to tell the two apart.
+   *
+   * @return bool
+   *   TRUE during the save.
+   */
+  public static function isSavingInPlace(): bool {
+    return static::$savingInPlace;
+  }
+
+  /**
    * {@inheritdoc}
    */
   public function getUsedRevisionIds(ParagraphInterface $paragraph): array {
@@ -434,6 +395,24 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
     if (!$parent instanceof ContentEntityInterface || !$parent_field || !$parent->hasField($parent_field)) {
       return [];
     }
+    return $this->findParagraphRevisionIds($parent, $parent_field, $paragraph);
+  }
+
+  /**
+   * Finds the paragraph revisions that a revision of its parent uses.
+   *
+   * @param \Drupal\Core\Entity\ContentEntityInterface $parent
+   *   The revision of the parent.
+   * @param string $parent_field
+   *   The parent's field that holds the paragraph.
+   * @param \Drupal\paragraphs\ParagraphInterface $paragraph
+   *   The paragraph.
+   *
+   * @return int[]
+   *   The paragraph revision IDs, keyed by the langcode of the parent's
+   *   translation.
+   */
+  protected function findParagraphRevisionIds(ContentEntityInterface $parent, string $parent_field, ParagraphInterface $paragraph): array {
     $revision_ids = [];
     foreach (array_keys($parent->getTranslationLanguages()) as $langcode) {
       /** @var \Drupal\entity_reference_revisions\Plugin\Field\FieldType\EntityReferenceRevisionsItem $item */
@@ -445,6 +424,117 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
       }
     }
     return $revision_ids;
+  }
+
+  /**
+   * Updates an entity's revisions in place, without new revisions.
+   *
+   * The revisions keep their revision IDs, and their revision log message,
+   * user and time. A page with a draft keeps the draft as its latest revision,
+   * so editors can keep working on it.
+   *
+   * @param \Drupal\Core\Entity\ContentEntityInterface $entity
+   *   The entity, as loaded.
+   * @param string $field_name
+   *   The field to update.
+   * @param callable $processor
+   *   Gets a field value and returns the updated value.
+   * @param array $options
+   *   The options that processFieldUpdates() got.
+   * @param array $sandbox
+   *   The sandbox of processFieldUpdates().
+   */
+  protected function updateInPlace(ContentEntityInterface $entity, string $field_name, callable $processor, array $options, array &$sandbox): void {
+    foreach ($this->loadRevisionsToUpdateInPlace($entity) as $revision) {
+      $languages = [];
+      foreach ($revision->getTranslationLanguages() as $langcode => $language) {
+        if ($this->updateValues($revision->getTranslation($langcode), $field_name, $processor, $options)) {
+          $languages[] = $language->getName();
+        }
+      }
+      if (!$languages) {
+        continue;
+      }
+      if ($revision->getEntityType()->isRevisionable()) {
+        $revision->setNewRevision(FALSE);
+      }
+      // Without this, content moderation saves a moderated entity as a new
+      // revision, and the time it was changed is updated.
+      $revision->setSyncing(TRUE);
+      static::$savingInPlace = TRUE;
+      try {
+        $revision->save();
+      }
+      finally {
+        static::$savingInPlace = FALSE;
+      }
+      $this->loggerFactory->get('az_core')->notice('Updated @bundle @type @id in place (revision: @vid) for @languages', [
+        '@bundle' => $revision->bundle(),
+        '@type' => $revision->getEntityTypeId(),
+        '@id' => $revision->id(),
+        '@vid' => $revision->getRevisionId() ?? '-',
+        '@languages' => implode(', ', $languages),
+      ]);
+      $sandbox['updated_count'] += count($languages);
+    }
+  }
+
+  /**
+   * Loads the revisions of an entity to update in place.
+   *
+   * These are the entity's current revision, and its latest revision if that
+   * is a draft. For a paragraph, these are the revisions that the current and
+   * latest revisions of its parent use, and the paragraph's own current
+   * revision. After a revert to a draft, that is the draft's copy.
+   *
+   * @param \Drupal\Core\Entity\ContentEntityInterface $entity
+   *   The entity, as loaded.
+   *
+   * @return \Drupal\Core\Entity\ContentEntityInterface[]
+   *   The revisions.
+   */
+  protected function loadRevisionsToUpdateInPlace(ContentEntityInterface $entity): array {
+    $storage = $this->entityTypeManager->getStorage($entity->getEntityTypeId());
+    if (!$entity->getEntityType()->isRevisionable() || !$storage instanceof RevisionableStorageInterface) {
+      return [$entity];
+    }
+    $current_id = (int) $entity->getRevisionId();
+    $revision_ids = [$current_id];
+    if ($entity instanceof ParagraphInterface) {
+      $used_ids = $this->getUsedRevisionIds($entity);
+      $revision_ids = array_merge($revision_ids, array_values($used_ids));
+      // getUsedRevisionIds() finds no revisions if the parent is gone.
+      $parent = $used_ids ? $entity->getParentEntity() : NULL;
+      $parent_field = (string) $entity->get('parent_field_name')->value;
+      if ($parent instanceof ContentEntityInterface && $parent->getEntityType()->isRevisionable()) {
+        $parent_storage = $this->entityTypeManager->getStorage($parent->getEntityTypeId());
+        $latest_id = $parent_storage instanceof RevisionableStorageInterface ? $parent_storage->getLatestRevisionId($parent->id()) : NULL;
+        if ($latest_id && (int) $latest_id !== (int) $parent->getRevisionId()) {
+          $latest = $parent_storage->loadRevision($latest_id);
+          if ($latest instanceof ContentEntityInterface && $latest->hasField($parent_field)) {
+            $revision_ids = array_merge($revision_ids, array_values($this->findParagraphRevisionIds($latest, $parent_field, $entity)));
+          }
+        }
+      }
+    }
+    elseif ($latest_id = $storage->getLatestRevisionId($entity->id())) {
+      $revision_ids[] = (int) $latest_id;
+    }
+
+    $revisions = [];
+    foreach (array_unique($revision_ids) as $revision_id) {
+      $revision = ($revision_id === $current_id) ? $entity : $storage->loadRevision($revision_id);
+      if (!$revision instanceof ContentEntityInterface) {
+        $this->loggerFactory->get('az_core')->warning('Could not load revision @vid of @type @id', [
+          '@vid' => $revision_id,
+          '@type' => $entity->getEntityTypeId(),
+          '@id' => $entity->id(),
+        ]);
+        continue;
+      }
+      $revisions[$revision_id] = $revision;
+    }
+    return $revisions;
   }
 
   /**
@@ -539,6 +629,94 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
       }
     }
     return $revisions;
+  }
+
+  /**
+   * Updates the field values of one translation, without saving it.
+   *
+   * @param \Drupal\Core\Entity\ContentEntityInterface $translation
+   *   The translation to update.
+   * @param string $field_name
+   *   The field to update.
+   * @param callable $processor
+   *   Gets a field value and returns the updated value.
+   * @param array $options
+   *   The options that processFieldUpdates() got.
+   *
+   * @return bool
+   *   TRUE if a value changed.
+   */
+  protected function updateValues(ContentEntityInterface $translation, string $field_name, callable $processor, array $options): bool {
+    $updated = FALSE;
+
+    $field = $translation->get($field_name);
+
+    // Skip if field doesn't exist or is empty.
+    if (!$field || $field->isEmpty()) {
+      return FALSE;
+    }
+
+    // Single-value vs multi-value field handling.
+    if ($field->getFieldDefinition()->getFieldStorageDefinition()->getCardinality() === 1) {
+      // Single-value field.
+      $field_item = $field->first();
+      if (!$field_item) {
+        return FALSE;
+      }
+
+      // Check format if required.
+      if ($options['format_required']) {
+        $format = $field_item->{$options['format_key']} ?? NULL;
+        if (!in_array($format, $options['allowed_formats'])) {
+          return FALSE;
+        }
+      }
+
+      // Get current value using configured key.
+      $original_value = $field_item->{$options['value_key']} ?? NULL;
+      if (empty($original_value)) {
+        return FALSE;
+      }
+
+      // Process the value.
+      $processed_value = $processor($original_value);
+      if ($processed_value !== $original_value) {
+        $field_item->{$options['value_key']} = $processed_value;
+        $updated = TRUE;
+      }
+    }
+    else {
+      // Multi-value field.
+      foreach ($field as $delta => $field_item) {
+        // Check format if required.
+        if ($options['format_required']) {
+          $format = $field_item->{$options['format_key']} ?? NULL;
+          if (!in_array($format, $options['allowed_formats'])) {
+            continue;
+          }
+        }
+
+        // Get current value using configured key.
+        $original_value = $field_item->{$options['value_key']} ?? NULL;
+        if (empty($original_value)) {
+          continue;
+        }
+
+        // Process the value.
+        $processed_value = $processor($original_value);
+        if ($processed_value !== $original_value) {
+          // For multi-value fields we need to preserve all properties.
+          $new_value = [];
+          foreach ($field_item->getProperties() as $property_name => $property) {
+            $new_value[$property_name] = ($property_name === $options['value_key']) ? $processed_value : $property->getValue();
+          }
+          $field->get($delta)->setValue($new_value);
+          $updated = TRUE;
+        }
+      }
+    }
+
+    return $updated;
   }
 
 }

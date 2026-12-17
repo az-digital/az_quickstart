@@ -37,6 +37,13 @@ interface AZContentFieldUpdaterInterface {
    *     parent use different revisions of the paragraph, it updates each
    *     language of the paragraph in the revision that the same language of
    *     the parent uses. Defaults to FALSE.
+   *   - save_in_place: (bool) Whether to save the changed revisions in place,
+   *     without new revisions. Takes the place of create_revisions. It updates
+   *     the entity's current revision, and its latest revision if that is a
+   *     draft, so a draft stays the latest revision. For a paragraph, it
+   *     updates the revisions that the current and latest revisions of its
+   *     parent use, and the paragraph's own current revision. Revision log
+   *     messages aren't changed. Defaults to FALSE.
    *   - prefix: (string|null) Optional prefix for revision log messages. Useful
    *     for including the update hook name.
    *   - suffix: (string|null) Optional suffix to append to both revision log
