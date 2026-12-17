@@ -32,7 +32,6 @@ permissions:
   - 'administer url aliases'
   - 'administer webform'
   - 'administer webform overview'
-  - 'administer xmlsitemap'
   - 'batch update workbench access'
   - 'bypass node access'
   - 'bypass workbench access'
@@ -107,3 +106,5 @@ permissions:
   - 'view disabled publication type entities'
   - 'view enabled publication type entities'
   - 'view post access counter'
+  - 'administer sitemap settings'
+  - 'edit entity sitemap settings'
