@@ -11,6 +11,7 @@
 use Drupal\az_core\Utility\AZBootstrapColorNames;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Entity\Query\QueryException;
+use Drupal\paragraphs\ParagraphInterface;
 
 /**
  * Implements hook_update_last_removed().
@@ -505,7 +506,12 @@ function az_paragraphs_update_1130501() {
  * Arizona Bootstrap 5.3.0 renamed its brand colors (for example, Midnight is
  * now Tinta) and kept the old class names as deprecated aliases. This renames
  * the color classes saved in paragraph behavior settings and in card and
- * ranking fields. Only the current revision of each paragraph is updated.
+ * ranking fields. Each paragraph is updated in each revision that the current
+ * revision of its parent (the page) uses. For most paragraphs, that is 1
+ * revision: the paragraph's current revision. When the parent's paragraph
+ * field is translatable, each language of the parent can use a different
+ * revision. A paragraph that its parent's current revision doesn't use is
+ * updated in its own current revision.
  */
 function az_paragraphs_update_1130701(&$sandbox) {
   // Behavior settings that hold color classes, keyed by behavior plugin ID.
@@ -574,52 +580,93 @@ function az_paragraphs_update_1130701(&$sandbox) {
     $sandbox['updated_count'] = 0;
   }
 
+  /** @var \Drupal\az_core\AZContentFieldUpdaterInterface $field_updater */
+  $field_updater = \Drupal::service('az_core.content_field_updater');
+
   $ids = array_slice($sandbox['ids'], $sandbox['progress'], 25);
   foreach ($paragraph_storage->loadMultiple($ids) as $paragraph) {
     /** @var \Drupal\paragraphs\ParagraphInterface $paragraph */
-    $needs_update = FALSE;
-
-    foreach (array_keys($paragraph->getTranslationLanguages()) as $langcode) {
-      $translation = $paragraph->getTranslation($langcode);
-
-      $behavior_settings = $translation->getAllBehaviorSettings();
-      $updated_settings = $behavior_settings;
-      foreach ($behavior_settings_keys as $plugin_id => $keys) {
-        foreach ($keys as $key) {
-          if (isset($updated_settings[$plugin_id][$key]) && is_string($updated_settings[$plugin_id][$key])) {
-            $updated_settings[$plugin_id][$key] = AZBootstrapColorNames::updateClasses($updated_settings[$plugin_id][$key]);
-          }
-        }
+    // Update each revision that the current revision of the paragraph's
+    // parent uses. For most paragraphs, that is 1 revision: the paragraph's
+    // current revision. Without this, a published page can keep the old class
+    // names. For example, after a revert to a draft revision, the paragraph's
+    // current revision is the draft's copy, and the published page still uses
+    // an older copy. The languages of the parent can also use different
+    // revisions, when the parent's paragraph field is translatable. A
+    // paragraph that its parent's current revision doesn't use is updated in
+    // its own current revision.
+    $revisions = [];
+    foreach (array_unique($field_updater->getUsedRevisionIds($paragraph)) as $used_revision_id) {
+      // Load other revisions without the entity cache, as
+      // AZContentFieldUpdater does. A cached copy can have been given an
+      // original while it was used, and then core refuses to save it in place
+      // if it was a default revision once.
+      $used_revision = ($used_revision_id === (int) $paragraph->getRevisionId()) ? $paragraph : $paragraph_storage->loadRevisionUnchanged($used_revision_id);
+      // A parent's field item can point at a revision of another paragraph if
+      // its data is broken. Don't update that paragraph.
+      if ($used_revision instanceof ParagraphInterface && (int) $used_revision->id() === (int) $paragraph->id()) {
+        $revisions[] = $used_revision;
       }
-      if ($updated_settings !== $behavior_settings) {
-        $translation->setAllBehaviorSettings($updated_settings);
-        $needs_update = TRUE;
-      }
-
-      foreach ($translation->getFieldDefinitions() as $field_name => $field_definition) {
-        $paths = $field_properties[$field_definition->getType()] ?? [];
-        if (empty($paths)) {
-          continue;
-        }
-        foreach ($translation->get($field_name) as $item) {
-          $value = $item->getValue();
-          $updated_value = $value;
-          foreach ($paths as $path) {
-            $classes = NestedArray::getValue($value, $path);
-            if (is_string($classes)) {
-              NestedArray::setValue($updated_value, $path, AZBootstrapColorNames::updateClasses($classes));
-            }
-          }
-          if ($updated_value !== $value) {
-            $item->setValue($updated_value);
-            $needs_update = TRUE;
-          }
-        }
+      else {
+        \Drupal::logger('az_paragraphs')->warning('Could not load revision @vid of paragraph @id', [
+          '@vid' => $used_revision_id,
+          '@id' => $paragraph->id(),
+        ]);
       }
     }
+    if (empty($revisions)) {
+      $revisions[] = $paragraph;
+    }
 
-    if ($needs_update) {
-      $paragraph->save();
+    $paragraph_updated = FALSE;
+    foreach ($revisions as $revision) {
+      $needs_update = FALSE;
+
+      foreach (array_keys($revision->getTranslationLanguages()) as $langcode) {
+        $translation = $revision->getTranslation($langcode);
+
+        $behavior_settings = $translation->getAllBehaviorSettings();
+        $updated_settings = $behavior_settings;
+        foreach ($behavior_settings_keys as $plugin_id => $keys) {
+          foreach ($keys as $key) {
+            if (isset($updated_settings[$plugin_id][$key]) && is_string($updated_settings[$plugin_id][$key])) {
+              $updated_settings[$plugin_id][$key] = AZBootstrapColorNames::updateClasses($updated_settings[$plugin_id][$key]);
+            }
+          }
+        }
+        if ($updated_settings !== $behavior_settings) {
+          $translation->setAllBehaviorSettings($updated_settings);
+          $needs_update = TRUE;
+        }
+
+        foreach ($translation->getFieldDefinitions() as $field_name => $field_definition) {
+          $paths = $field_properties[$field_definition->getType()] ?? [];
+          if (empty($paths)) {
+            continue;
+          }
+          foreach ($translation->get($field_name) as $item) {
+            $value = $item->getValue();
+            $updated_value = $value;
+            foreach ($paths as $path) {
+              $classes = NestedArray::getValue($value, $path);
+              if (is_string($classes)) {
+                NestedArray::setValue($updated_value, $path, AZBootstrapColorNames::updateClasses($classes));
+              }
+            }
+            if ($updated_value !== $value) {
+              $item->setValue($updated_value);
+              $needs_update = TRUE;
+            }
+          }
+        }
+      }
+
+      if ($needs_update) {
+        $revision->save();
+        $paragraph_updated = TRUE;
+      }
+    }
+    if ($paragraph_updated) {
       $sandbox['updated_count']++;
     }
   }

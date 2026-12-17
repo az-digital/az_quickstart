@@ -5,6 +5,7 @@
  * Contains az_person.module.
  */
 
+use Drupal\az_core\AZContentFieldUpdater;
 use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
@@ -192,8 +193,9 @@ function az_person_node_presave(EntityInterface $entity) {
     }
   }
   // Set a new revision to be created if this is a migrating person.
-  // Nodes from migrations are isSyncing().
-  if (($entity instanceof NodeInterface) && ($entity->bundle() === 'az_person') && $entity->isSyncing() && !$entity->isNew()) {
+  // Nodes from migrations are isSyncing(). AZContentFieldUpdater also saves
+  // as syncing when it saves in place, and that isn't an import.
+  if (($entity instanceof NodeInterface) && ($entity->bundle() === 'az_person') && $entity->isSyncing() && !$entity->isNew() && !AZContentFieldUpdater::isSavingInPlace($entity)) {
     // Create new revision on syncing person records.
     $revision_log = 'Updated via automated import.';
     $fields = [
