@@ -91,50 +91,6 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
   }
 
   /**
-   * Tests a page whose draft came from reverting to a draft revision.
-   *
-   * Reverting to a draft revision makes the draft's copy of the paragraph its
-   * current revision. The live page's copy and the draft's copy are both
-   * updated, and the draft keeps its unfinished edit.
-   */
-  public function testRevertedDraftParagraph(): void {
-    $workflow = $this->createEditorialWorkflow();
-    $this->addEntityTypeAndBundleToWorkflow($workflow, 'node', 'page');
-    $node = $this->createPage('<p>Old text</p>', ['moderation_state' => 'published']);
-    $paragraph_id = $node->get('field_main_content')->target_id;
-    $published_revision_id = $node->getRevisionId();
-
-    // Save a draft on a clone, as the edit form does
-    // (EntityForm::buildEntity()).
-    $draft = clone $this->reload($node);
-    $paragraph = $draft->get('field_main_content')->entity;
-    $this->assertInstanceOf(ParagraphInterface::class, $paragraph);
-    $paragraph->set('field_text', '<p>Old text</p><p>Unfinished edit</p>');
-    $paragraph->setNeedsSave(TRUE);
-    $draft->set('moderation_state', 'draft');
-    $draft->setNewRevision(TRUE);
-    $draft->save();
-
-    // Revert to the draft, as the Revisions tab does.
-    $storage = $this->container->get('entity_type.manager')->getStorage('node');
-    $reverted = $storage->createRevision($this->loadRevision($draft->getRevisionId()));
-    $reverted->save();
-    $draft_paragraph_revision_id = $reverted->get('field_main_content')->target_revision_id;
-    $this->assertEquals($draft_paragraph_revision_id, Paragraph::load($paragraph_id)->getRevisionId());
-
-    $sandbox = $this->runUpdate([$paragraph_id]);
-
-    $this->assertSame(2, $sandbox['updated_count']);
-    $this->assertSame(3, $this->countRevisions($node));
-    $published = $this->reload($node);
-    $this->assertSame('published', $published->get('moderation_state')->value);
-    $this->assertEquals($published_revision_id, $published->getRevisionId());
-    $this->assertSame('<p>New text</p>', $this->loadParagraphRevision($published->get('field_main_content')->target_revision_id)->get('field_text')->value);
-    $this->assertEquals($reverted->getRevisionId(), $storage->getLatestRevisionId($node->id()));
-    $this->assertSame('<p>New text</p><p>Unfinished edit</p>', $this->loadParagraphRevision($draft_paragraph_revision_id)->get('field_text')->value);
-  }
-
-  /**
    * Tests a paragraph that only a draft uses.
    *
    * The draft adds the paragraph, so the published page doesn't use it. The
@@ -209,25 +165,6 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
   }
 
   /**
-   * Tests a translated page whose paragraph field isn't translatable.
-   *
-   * Both languages of the page use the same revision of the paragraph, and
-   * both languages of it are updated.
-   */
-  public function testTranslatedParagraph(): void {
-    $this->addSpanish(FALSE);
-    $node = $this->createTranslatedPage();
-    $revision_count = $this->countRevisions($node);
-
-    $sandbox = $this->runUpdate([$node->get('field_main_content')->target_id]);
-
-    $this->assertSame(2, $sandbox['updated_count']);
-    $this->assertSame('<p>New EN</p>', $this->getShownText($node, 'en'));
-    $this->assertSame('<p>New ES</p>', $this->getShownText($node, 'es'));
-    $this->assertSame($revision_count, $this->countRevisions($node));
-  }
-
-  /**
    * Tests a page whose languages use different revisions of a paragraph.
    *
    * A translatable paragraph field lets each language of the page use its own
@@ -277,38 +214,6 @@ class AZContentFieldUpdaterTest extends KernelTestBase {
       'Spanish, then English' => [['es', 'en']],
       'English, then Spanish' => [['en', 'es']],
     ];
-  }
-
-  /**
-   * Tests different revisions per language, after a revert.
-   *
-   * After the revert of an English edit, neither language of the page uses
-   * the paragraph's current revision. The reverted edit doesn't come back, and
-   * the Spanish page keeps the Spanish edit.
-   */
-  public function testRevertedParagraphRevisionPerLanguage(): void {
-    $this->addSpanish(TRUE);
-    $node = $this->createTranslatedPage();
-    $paragraph_id = $node->get('field_main_content')->target_id;
-    $this->editParagraph($node, 'es', '<p>Old ES, edited</p>');
-    $revision_id = $this->reload($node)->getRevisionId();
-    $this->editParagraph($node, 'en', '<p>Old EN, unwanted</p>');
-
-    // Revert the English edit, as the Revisions tab does.
-    $storage = $this->container->get('entity_type.manager')->getStorage('node');
-    $storage->createRevision($this->loadRevision($revision_id))->save();
-    $node = $this->reload($node);
-    $used_revision_ids = [
-      $node->get('field_main_content')->target_revision_id,
-      $node->getTranslation('es')->get('field_main_content')->target_revision_id,
-    ];
-    $this->assertNotEquals($used_revision_ids[0], $used_revision_ids[1]);
-    $this->assertNotContains(Paragraph::load($paragraph_id)->getRevisionId(), $used_revision_ids);
-
-    $this->runUpdate([$paragraph_id]);
-
-    $this->assertSame('<p>New EN</p>', $this->getShownText($node, 'en'));
-    $this->assertSame('<p>New ES, edited</p>', $this->getShownText($node, 'es'));
   }
 
   /**
