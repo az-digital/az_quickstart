@@ -113,6 +113,12 @@ class AZParagraphsJavascriptTest extends QuickstartFunctionalJavascriptTestBase 
     // Save the node.
     $page->pressButton('Save');
 
+    // Wait for the saved node page to load. Reading the page text before the
+    // browser finishes navigating away from the edit form can fail with a
+    // stale element reference. The bootstrap_barrio alert markup doesn't match
+    // core's status message selectors, so look for the alert directly.
+    $this->assertNotNull($assert->waitForElement('xpath', '//div[@data-drupal-messages]//div[contains(@class, "alert-success") and contains(., "has been updated.")]'), 'The node was saved.');
+
     // Check for our additions to the node.
     $assert->pageTextContains('Card One');
     $assert->pageTextContains('Card Two');
