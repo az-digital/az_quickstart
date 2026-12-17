@@ -447,8 +447,12 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
     if ($entity instanceof ParagraphInterface) {
       $used_ids = $this->getUsedRevisionIds($entity);
       $revision_ids = array_merge($revision_ids, array_values($used_ids));
-      // getUsedRevisionIds() finds no revisions if the parent is gone.
-      $parent = $used_ids ? $entity->getParentEntity() : NULL;
+      // Look for the parent's latest revision even if its current revision
+      // doesn't use the paragraph, for example when a draft added it. Skip
+      // a parent whose entity type no longer exists, as
+      // getUsedRevisionIds() does.
+      $parent_type = $entity->get('parent_type')->value;
+      $parent = ($parent_type && $this->entityTypeManager->hasDefinition($parent_type)) ? $entity->getParentEntity() : NULL;
       $parent_field = (string) $entity->get('parent_field_name')->value;
       if ($parent instanceof ContentEntityInterface && $parent->getEntityType()->isRevisionable()) {
         $parent_storage = $this->entityTypeManager->getStorage($parent->getEntityTypeId());
@@ -467,7 +471,10 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
 
     $revisions = [];
     foreach (array_unique($revision_ids) as $revision_id) {
-      $revision = ($revision_id === $current_id) ? $entity : $storage->loadRevision($revision_id);
+      // Load other revisions without the entity cache. A cached copy can
+      // have been given an original while it was used, and then core
+      // refuses to save it in place if it was a default revision once.
+      $revision = ($revision_id === $current_id) ? $entity : $storage->loadRevisionUnchanged($revision_id);
       if (!$revision instanceof ContentEntityInterface) {
         $this->loggerFactory->get('az_core')->warning('Could not load revision @vid of @type @id', [
           '@vid' => $revision_id,
