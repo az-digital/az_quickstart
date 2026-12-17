@@ -83,7 +83,6 @@ function az_icons_post_update_rename_icon_colors(&$sandbox) {
       AZIconColorNames::updateMarkup(...),
       $field['sandbox'],
       [
-        'save_in_place' => TRUE,
         'suffix' => 'for Arizona Bootstrap 5.3 color names',
         'batch_size' => 25,
         'value_key' => $field['value_key'],

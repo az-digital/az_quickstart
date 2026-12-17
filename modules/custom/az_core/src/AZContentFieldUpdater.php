@@ -69,7 +69,6 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
     // Set default options.
     $options += [
       'create_revisions' => FALSE,
-      'save_in_place' => FALSE,
       'bundle_name' => '',
       'prefix' => '',
       'suffix' => '',
@@ -118,7 +117,8 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
         continue;
       }
 
-      if ($options['save_in_place']) {
+      // Without new revisions, save the revisions that are in use in place.
+      if (!$options['create_revisions']) {
         $this->updateInPlace($entity, $field_name, $processor, $options, $sandbox);
         $sandbox['progress']++;
         continue;
@@ -408,7 +408,11 @@ final class AZContentFieldUpdater implements AZContentFieldUpdaterInterface {
       finally {
         static::$savingInPlace = FALSE;
       }
-      $this->loggerFactory->get('az_core')->notice('Updated @bundle @type @id in place (revision: @vid) for @languages', [
+      $message = 'Updated @bundle @type @id in place (revision: @vid) for @languages';
+      if ($options['suffix']) {
+        $message .= ' (' . $options['suffix'] . ')';
+      }
+      $this->loggerFactory->get('az_core')->notice($message, [
         '@bundle' => $revision->bundle(),
         '@type' => $revision->getEntityTypeId(),
         '@id' => $revision->id(),
