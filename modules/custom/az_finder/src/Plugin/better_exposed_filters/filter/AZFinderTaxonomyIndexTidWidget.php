@@ -11,8 +11,10 @@ use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\Render\Element;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Template\Attribute;
 use Drupal\az_finder\Service\AZFinderIcons;
+use Drupal\better_exposed_filters\Attribute\FiltersWidget;
 use Drupal\better_exposed_filters\BetterExposedFiltersHelper;
 use Drupal\better_exposed_filters\Plugin\better_exposed_filters\filter\FilterWidgetBase;
 use Drupal\taxonomy\Plugin\views\filter\TaxonomyIndexTid;
@@ -23,12 +25,11 @@ use Symfony\Component\HttpFoundation\Request;
 
 /**
  * Finder widget implementation.
- *
- * @BetterExposedFiltersFilterWidget(
- *   id = "az_finder_tid_widget",
- *   label = @Translation("Quickstart Finder Term ID Widget"),
- * )
  */
+#[FiltersWidget(
+  id: 'az_finder_tid_widget',
+  title: new TranslatableMarkup('Quickstart Finder Term ID Widget'),
+)]
 class AZFinderTaxonomyIndexTidWidget extends FilterWidgetBase implements ContainerFactoryPluginInterface {
 
   use StringTranslationTrait;
