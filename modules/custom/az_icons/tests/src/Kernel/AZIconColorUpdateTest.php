@@ -304,6 +304,62 @@ class AZIconColorUpdateTest extends KernelTestBase {
   }
 
   /**
+   * Tests a reverted draft that removed the icon from its paragraph.
+   *
+   * Reverting to a draft revision makes the draft's copy the paragraph's
+   * current revision. That copy has no icon, but the published page's copy
+   * still has one, and it gets the new name.
+   */
+  public function testRevertedDraftWithoutIcon(): void {
+    $workflow = $this->createEditorialWorkflow();
+    $this->addEntityTypeAndBundleToWorkflow($workflow, 'node', 'page');
+    $this->createParagraphField();
+    $paragraph = Paragraph::create([
+      'type' => 'text',
+      'field_text' => [
+        'value' => $this->icon('sky'),
+        'format' => 'az_standard',
+      ],
+    ]);
+    $node = $this->createNode('page', [
+      'moderation_state' => 'published',
+      'field_main_content' => [$paragraph],
+    ]);
+
+    // Save a draft on a clone, as the edit form does
+    // (EntityForm::buildEntity()), and remove the icon.
+    $draft = clone $this->reload($node);
+    $draft_paragraph = $draft->get('field_main_content')->entity;
+    $this->assertInstanceOf(ParagraphInterface::class, $draft_paragraph);
+    $draft_paragraph->set('field_text', [
+      'value' => '<p>No icon</p>',
+      'format' => 'az_standard',
+    ]);
+    $draft_paragraph->setNeedsSave(TRUE);
+    $draft->set('moderation_state', 'draft');
+    $draft->setNewRevision(TRUE);
+    $draft->save();
+
+    // Revert to the draft, as the Revisions tab does.
+    $node_storage = $this->container->get('entity_type.manager')->getStorage('node');
+    $reverted = $node_storage->createRevision($this->loadRevision($draft->getRevisionId()));
+    $this->assertInstanceOf(NodeInterface::class, $reverted);
+    $reverted->save();
+    $draft_paragraph_revision_id = $reverted->get('field_main_content')->target_revision_id;
+    $paragraph_storage = $this->container->get('entity_type.manager')->getStorage('paragraph');
+    $paragraph_storage->resetCache([$paragraph->id()]);
+    $this->assertEquals($draft_paragraph_revision_id, $paragraph_storage->load($paragraph->id())->getRevisionId());
+
+    $result = $this->runUpdate();
+
+    $this->assertSame('Renamed the Arizona Bootstrap color names in icons in 1 field value.', (string) $result);
+    $published = $this->reload($node);
+    $this->assertSame('published', $published->get('moderation_state')->value);
+    $this->assertSame($this->icon('rain'), $this->loadParagraphRevision($published->get('field_main_content')->target_revision_id)->get('field_text')->value);
+    $this->assertSame('<p>No icon</p>', $this->loadParagraphRevision($draft_paragraph_revision_id)->get('field_text')->value);
+  }
+
+  /**
    * Tests an entity type that has no revisions.
    */
   public function testNoRevisions(): void {

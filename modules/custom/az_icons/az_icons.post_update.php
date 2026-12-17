@@ -51,8 +51,14 @@ function az_icons_post_update_rename_icon_colors(&$sandbox) {
           // would throw an exception, and the update would stop.
           if ($entity_type_id === 'paragraph') {
             $query->condition('parent_type', $revisionable_type_ids, 'IN');
+            // Search every revision, not just the paragraph's current one.
+            // After a revert to a draft, the current revision is the draft's
+            // copy, and the published page can use an older revision that
+            // has an icon. AZContentFieldUpdater updates the revisions that
+            // the page uses.
+            $query->allRevisions();
           }
-          $ids = $query->execute();
+          $ids = array_unique($query->execute());
           if ($ids) {
             $sandbox['fields'][] = [
               'entity_type_id' => $entity_type_id,
