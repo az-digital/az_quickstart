@@ -68,7 +68,7 @@
         "drupal/exclude_node_title": "2.0.1",
         "drupal/externalauth": "2.0.15",
         "drupal/extlink": "3.0.1",
-        "drupal/field_group": "4.0.0",
+        "drupal/field_group": "4.1.0",
         "drupal/field_group_link": "3.3.0",
         "drupal/flag": "5.2.2",
         "drupal/google_tag": "2.1.0",
