@@ -436,8 +436,7 @@ function az_barrio_primary_logo() {
     // Inline SVG logo.
     if (\Drupal::service('Drupal\Core\Extension\ThemeSettingsProvider')->getSetting('az_barrio_logo_svg_inline') === TRUE && $primary_logo_path_parts['extension'] === 'svg') {
       $svg = file_get_contents(DRUPAL_ROOT . '/' . $primary_logo_settings['url']);
-      $rendered_image = \Drupal::service('renderer')->render($svg);
-      $image_markup = Markup::create($rendered_image);
+      $image_markup = Markup::create($svg);
       $primary_logo_link_classes[] = 'qs-logo-svg-inline';
       $return = Link::createFromRoute($image_markup, '<front>', [], [
         'attributes' => [
