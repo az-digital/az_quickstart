@@ -2,6 +2,7 @@
 
 namespace Drupal\az_event\Plugin\views\filter;
 
+use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\views\Attribute\ViewsFilter;
 use Drupal\views\Plugin\views\filter\Date;
@@ -24,11 +25,17 @@ class AZCalendarFilter extends Date {
   protected $routeMatch;
 
   /**
+   * The request clock.
+   */
+  protected TimeInterface $time;
+
+  /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition) {
     $instance = parent::create($container, $configuration, $plugin_id, $plugin_definition);
     $instance->routeMatch = $container->get('current_route_match');
+    $instance->time = $container->get('datetime.time');
     return $instance;
   }
 
@@ -161,11 +168,6 @@ class AZCalendarFilter extends Date {
    *   The views field.
    */
   protected function opOverlap($field) {
-    $offset = FALSE;
-    if ($this->value['min'] === 'today') {
-      $offset = TRUE;
-    }
-
     // Add aliases to gather cell data.
     // @phpstan-ignore-next-line
     $this->query->addField($this->tableAlias, $this->realField . '_value', 'az_calendar_filter_start');
@@ -174,8 +176,11 @@ class AZCalendarFilter extends Date {
 
     $field2 = "$this->tableAlias.$this->realField" . '_end_value';
 
-    $a = intval(strtotime($this->value['min'] . ' 00:00:00', 0));
-    $b = intval(strtotime($this->value['max'] . ' 23:59:59', 0));
+    // Resolve the default range against the request in Drupal's active
+    // timezone. An offset from the epoch shifts midnight as the day passes.
+    $base = $this->value['min'] === 'today' ? $this->time->getRequestTime() : 0;
+    $a = intval(strtotime($this->value['min'] . ' 00:00:00', $base));
+    $b = intval(strtotime($this->value['max'] . ' 23:59:59', $base));
 
     if (!empty($this->view->cellQuery)) {
       // Massage range by 3 months for cell preview query.
@@ -186,15 +191,7 @@ class AZCalendarFilter extends Date {
       $b += 7889238;
     }
 
-    if ($offset) {
-      // Keep sign.
-      $a = '***CURRENT_TIME***' . sprintf('%+d', $a);
-      // Keep sign.
-      $b = '***CURRENT_TIME***' . sprintf('%+d', $b);
-    }
-    // Compute date overlap between ranges.
-    // This is safe because we are manually scrubbing the values.
-    // It is necessary to do it this way since $a and $b might be formulae.
+    // Include events that overlap either boundary of the range.
     // @phpstan-ignore-next-line
     $this->query->addWhereExpression($this->options['group'], "$field <= $b AND $field2 >= $a");
   }
