@@ -11,6 +11,13 @@ views.filter_value.az_event_trellis_views_date_filter:
     end:
       type: string
       label: 'Custom Date Range End'
+az_event_trellis.settings:
+  type: config_object
+  label: 'Quickstart Event Trellis Settings'
+  mapping:
+    api_hostname:
+      type: string
+      label: 'API Hostname'
 az_event_trellis.az_recurring_import_rule.*:
   type: config_entity
   label: Trellis Event Import
