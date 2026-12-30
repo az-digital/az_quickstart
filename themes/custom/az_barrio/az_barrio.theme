@@ -689,8 +689,8 @@ function az_barrio_preprocess_block(&$variables) {
 function az_barrio_preprocess_input__search(array &$variables) {
   if (isset($variables['element']['#form_id'])
     && $variables['element']['#form_id'] === 'search_block_form') {
-    $variables['attributes']['placeholder'] = 'Search';
-    $variables['attributes']['aria-label'] = 'Search';
+    $variables['attributes']['placeholder'] = 'Search this site';
+    $variables['attributes']['aria-label'] = 'Search this site';
     $variables['attributes']['autocomplete'] = 'off';
     unset($variables['attributes']['title']);
   }
