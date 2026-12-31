@@ -15,7 +15,6 @@ use Psr\Http\Message\ResponseInterface;
  * @deprecated in az_quickstart:3.7.0 and is removed from az_quickstart:4.0.0.
  * Use az_http instead, which incorporates the retry behavior.
  *
- * phpcs:ignore Drupal.Commenting.Deprecated.DeprecatedWrongSeeUrlFormat
  * @see https://github.com/az-digital/az_quickstart/issues/6117
  *
  * Example:

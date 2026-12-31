@@ -13,7 +13,7 @@ use Drupal\migrate\Row;
  * @deprecated in az_quickstart:3.5.0 and is removed from az_quickstart:4.0.0.
  * There is no replacement.
  *
- * @see https://www.drupal.org/node/3533564
+ * @see https://github.com/az-digital/az_quickstart/issues/5332
  *
  * Used to map view and display names in uaqs_content_chunks_view Quickstart 1
  * source paragraphs into view and display names suitable for use
@@ -40,10 +40,9 @@ use Drupal\migrate\Row;
  *   Use the
  *   \Drupal\az_migration\Plugin\migrate\process\ViewsReferenceMapping
  *   process plugin instead following its migration patterns.
- * // @codingStandardsIgnoreStart
+ *
  * @see https://github.com/az-digital/az_quickstart/pull/1109
  * @see https://github.com/az-digital/az_quickstart/issues/880
- * // @codingStandardsIgnoreEnd
  */
 #[MigrateProcess('paragraphs_chunks_view_display_mapping')]
 class ParagraphsChunksViewDisplayMapping extends ProcessPluginBase {

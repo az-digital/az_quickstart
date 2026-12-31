@@ -44,6 +44,10 @@
 
     <!-- MissingShort has false positives. See https://www.drupal.org/project/drupal/issues/2572635  -->
     <exclude name="Drupal.Commenting.DocComment.MissingShort"/>
+
+    <!-- Quickstart deprecations link to GitHub issues/change records, which
+         cannot match the drupal.org-only @see URL format this sniff requires. -->
+    <exclude name="Drupal.Commenting.Deprecated.DeprecatedWrongSeeUrlFormat"/>
   </rule>
   <rule ref="DrupalPractice">
     <!-- See https://github.com/az-digital/az_quickstart/issues/4612 -->
